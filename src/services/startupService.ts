@@ -1,4 +1,5 @@
 import { normalizeLanguageCode } from '@/localization/locales';
+import { isRemoteFrontend } from '@/platform/remote/session';
 import { commands } from '@/platform/tauri/bindings';
 import type { StartupBootstrapSnapshot } from '@/platform/tauri/bindings';
 import configRepository from '@/repositories/configRepository';
@@ -131,7 +132,8 @@ export async function initializeReactRuntime() {
             locale: normalizedLocale
         });
         await runNonCriticalStartupSync('zoom', applyZoomLevel(zoomLevel));
-        const databaseReady = await initializeDatabaseUpgradeFlow();
+        const databaseReady =
+            isRemoteFrontend() || (await initializeDatabaseUpgradeFlow());
         sessionStore.setSessionState({ databaseReady });
         await loadPreferenceSnapshot();
         runtimeStore.setStartupTask(

@@ -112,7 +112,7 @@ fn build_wrist_frame_input(
     let now_playing = services.now_playing();
     let captured_at_ms = now_ms();
     let show_seconds = config.wrist_show_seconds && wrist_visible;
-    let mut activity = services.activity_router().snapshot();
+    let mut activity = services.wrist_activity_snapshot();
     for entry in &mut activity.entries {
         refresh_cached_location_names(services, entry);
     }

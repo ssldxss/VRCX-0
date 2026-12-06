@@ -234,16 +234,6 @@ const toolDefinitions: ToolDefinition[] = [
         action: { type: 'dialog', dialogKey: 'profile-backup' }
     },
     {
-        key: 'offline-record',
-        category: 'data',
-        iconKey: 'server',
-        navIcon: 'lucide:Server',
-        titleKey: 'offline_record.header',
-        descriptionKey: 'offline_record.tools_description',
-        navEligible: true,
-        action: { type: 'dialog', dialogKey: 'offline-record' }
-    },
-    {
         key: 'llm-endpoints',
         category: 'other',
         iconKey: 'plug',

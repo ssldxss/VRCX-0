@@ -61,6 +61,7 @@ pub(super) struct Inner {
     pub(super) stop_requested: AtomicBool,
     pub(super) generation: AtomicU64,
     pub(super) initial_scan_latest_file_only: AtomicBool,
+    follow_all_files: AtomicBool,
     pub(super) handle: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -96,6 +97,7 @@ impl LogWatcher {
                 stop_requested: AtomicBool::new(false),
                 generation: AtomicU64::new(0),
                 initial_scan_latest_file_only: AtomicBool::new(false),
+                follow_all_files: AtomicBool::new(false),
                 handle: Mutex::new(None),
             }),
         }
@@ -108,6 +110,11 @@ impl LogWatcher {
 
     #[cfg(target_os = "linux")]
     pub fn start_without_process_monitor(&self, log_dir: PathBuf) {
+        self.start_with_mode(log_dir, true);
+    }
+
+    pub fn start_remote_forwarding(&self, log_dir: PathBuf) {
+        self.inner.follow_all_files.store(true, Ordering::Release);
         self.start_with_mode(log_dir, true);
     }
 
@@ -311,7 +318,8 @@ pub(super) fn update(
         })
         .collect();
 
-    if (!*first_run || inner.initial_scan_latest_file_only.load(Ordering::Acquire))
+    if !inner.follow_all_files.load(Ordering::Acquire)
+        && (!*first_run || inner.initial_scan_latest_file_only.load(Ordering::Acquire))
         && entries.len() > 1
     {
         entries = vec![followed_entry(inner, entries)];
@@ -417,6 +425,7 @@ pub(super) fn update(
                 if let Some(event_sink) = &inner.event_sink {
                     let events = std::mem::take(&mut *inner.event_buffer.lock().unwrap());
                     let cursor = super::GameLogScanCursor {
+                        latest_event_ms: None,
                         file_name: name.clone(),
                         start_position: previous_context.position,
                         file_created_at: file_created_at(&meta),

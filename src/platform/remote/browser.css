@@ -1,0 +1,23 @@
+[data-vrcx-remote-browser] [data-native-window-controls],
+[data-vrcx-remote-browser] [data-vrcx-0-resize='window'] {
+    display: none;
+}
+
+@media (max-width: 40rem) and (pointer: coarse) {
+    [data-vrcx-remote-browser] [data-vrcx-0-surface='workspace'] {
+        flex-direction: column;
+    }
+
+    [data-vrcx-remote-browser] [data-vrcx-0-surface='side-panel'] {
+        width: 100% !important;
+        max-height: 40%;
+    }
+
+    [data-vrcx-remote-browser] [data-vrcx-0-resize='side-panel'] {
+        display: none;
+    }
+
+    [data-vrcx-remote-browser] [data-vrcx-0-surface='titlebar'] {
+        min-height: 2.75rem;
+    }
+}

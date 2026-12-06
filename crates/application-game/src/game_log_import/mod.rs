@@ -84,8 +84,30 @@ pub fn import_game_log_file(
         return Ok(file);
     };
 
-    let output = GameLogIngestEngine::default().ingest_events(
+    let inserted_count = write_game_log_history(
+        writer,
+        player_directory,
+        config,
+        owner,
+        &mut GameLogIngestEngine::default(),
         &events,
+    )?;
+    file.imported = true;
+    file.inserted_count = u32::try_from(inserted_count).unwrap_or(u32::MAX);
+    Ok(file)
+}
+
+pub fn write_game_log_history(
+    writer: &dyn GameLogWriter,
+    player_directory: &dyn PlayerDirectoryLookup,
+    config: &dyn ConfigStore,
+    owner: &OwnerId,
+    engine: &mut GameLogIngestEngine,
+    events: &[GameLogEvent],
+) -> Result<u64> {
+    let mut next = engine.clone();
+    let output = next.ingest_events(
+        events,
         GameLogIngestOptions {
             log_resource_load: config.get_bool("logResourceLoad", false)?,
         },
@@ -125,9 +147,8 @@ pub fn import_game_log_file(
         writer.write_game_log(owner, &batch)?.inserted
     };
 
-    file.imported = true;
-    file.inserted_count = u32::try_from(inserted_count).unwrap_or(u32::MAX);
-    Ok(file)
+    *engine = next;
+    Ok(inserted_count)
 }
 
 fn file_name(path: &Path) -> String {

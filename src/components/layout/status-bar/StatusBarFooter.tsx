@@ -24,7 +24,6 @@ import {
     VrchatSegment
 } from './GameSegments';
 import { NowPlayingSegment } from './NowPlayingSegment';
-import { OfflineRecordIndicator } from './OfflineRecordIndicator';
 import { ProxySegment } from './ProxySegment';
 import type { StatusBarFooterProps } from './statusBarTypes';
 import { AppUptimeSegment, ClocksSegment } from './TimeSegments';
@@ -123,7 +122,6 @@ export const StatusBarFooter = forwardRef<HTMLElement, StatusBarFooterProps>(
                             <AppUptimeSegment startedAtMs={appStartedAt} />
                         ) : null}
                         <DesktopWidgetToggle />
-                        <OfflineRecordIndicator />
                         <ProxySegment
                             open={proxyEditorOpen}
                             onOpenChange={onProxyEditorOpenChange}

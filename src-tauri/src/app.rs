@@ -147,6 +147,9 @@ fn toggle_sidebar_mode_from_tray(app: &tauri::AppHandle) {
 }
 
 fn start_background_mode_from_shell(app: tauri::AppHandle) {
+    if app.try_state::<crate::remote::Client>().is_some() {
+        return;
+    }
     tauri::async_runtime::spawn(async move {
         let Some(state) = app.try_state::<AppState>() else {
             return;
@@ -263,6 +266,11 @@ pub fn run() {
     bootstrap::linux_rendering::apply_webkit_workaround();
 
     let setup_app_data_dir = app_data_dir.clone();
+    let mut context = tauri::generate_context!();
+    if std::env::args().any(|arg| arg == "--remote-server") {
+        context.config_mut().app.tray_icon = None;
+    }
+    let commands = bindings_export::builder().invoke_handler();
     let builder = tauri::Builder::default()
         .manage(bootstrap::linux_rendering::LinuxRenderingState::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -490,8 +498,30 @@ pub fn run() {
             }
             _ => {}
         })
-        .invoke_handler(bindings_export::builder().invoke_handler())
-        .build(tauri::generate_context!())
+        .invoke_handler(move |invoke| {
+            if invoke.message.command().starts_with("app__feed_logger_") {
+                invoke
+                    .resolver
+                    .reject("The experimental self-hosted recorder has been removed");
+                true
+            } else if invoke.message.command().starts_with("remote__") {
+                crate::remote::handle_client(invoke)
+            } else if invoke
+                .message
+                .webview_ref()
+                .try_state::<crate::remote::Client>()
+                .is_some()
+                && !crate::remote::is_local_client_command(invoke.message.command())
+            {
+                invoke
+                    .resolver
+                    .reject("Command must run on the remote backend");
+                true
+            } else {
+                commands(invoke)
+            }
+        })
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             #[cfg(target_os = "macos")]

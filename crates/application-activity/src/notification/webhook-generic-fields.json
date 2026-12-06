@@ -1,6 +1,7 @@
 [
     "version",
     "event",
+    "eventId",
     "category",
     "title",
     "message",

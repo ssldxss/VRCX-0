@@ -37,12 +37,12 @@ use super::notification::{
 };
 
 #[derive(Clone)]
-struct TauriRuntimeEventSink {
+pub(super) struct TauriRuntimeEventSink {
     app_handle: tauri::AppHandle,
 }
 
 impl TauriRuntimeEventSink {
-    fn new(app_handle: tauri::AppHandle) -> Self {
+    pub(super) fn new(app_handle: tauri::AppHandle) -> Self {
         Self { app_handle }
     }
 }
@@ -50,7 +50,14 @@ impl TauriRuntimeEventSink {
 impl RuntimeEventSink for TauriRuntimeEventSink {
     fn emit(&self, event: &str, payload: serde_json::Value) {
         log_gui_background_runtime_info(&self.app_handle, event, &payload);
-        emit_to_main_window_if_visible(&self.app_handle, event, payload);
+        if event != "updateIsGameRunning"
+            || self
+                .app_handle
+                .try_state::<crate::remote::Client>()
+                .is_none()
+        {
+            emit_to_main_window_if_visible(&self.app_handle, event, payload);
+        }
     }
 }
 

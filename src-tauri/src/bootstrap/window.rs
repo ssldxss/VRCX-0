@@ -158,6 +158,11 @@ pub async fn start_background_mode_for_current_session(
     app: &tauri::AppHandle,
     state: &AppState,
 ) -> Result<BackendRuntimeSnapshot, AppError> {
+    if app.try_state::<crate::remote::Client>().is_some() {
+        return Err(crate::error::AppError::Custom(
+            "The remote server runs the backend continuously".into(),
+        ));
+    }
     cancel_background_delay(state);
     super::capture_background_resume_route(app, state);
     let snapshot = match state

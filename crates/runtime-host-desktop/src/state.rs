@@ -208,6 +208,7 @@ pub struct DesktopRuntimeHostState {
 }
 
 struct DesktopRuntimeProfileExtension {
+    local_game_services_disabled: AtomicBool,
     game: Arc<GameRuntimeBundle>,
     desktop: Arc<DesktopRuntimeBundle>,
     registry_backup_maintenance_running: Arc<AtomicBool>,
@@ -478,16 +479,6 @@ impl RuntimeHostProfileExtension for DesktopRuntimeProfileExtension {
     fn start_profile_maintenance(&self, state: &RuntimeHostState) {
         self.start_registry_backup_loop(state);
         self.start_desktop_maintenance_loops(state);
-        let feed_logger = &self.desktop.feed_logger;
-        let check = Arc::clone(feed_logger);
-        state
-            .realtime_runtime()
-            .set_reconnect_backfill_check(Arc::new(move || check.recorder_may_be_recording()));
-        feed_logger.start_presence_loop(
-            state.backend_runtime().clone(),
-            state.desktop_assembly().auth_scope().clone(),
-            state.desktop_assembly().tasks().clone(),
-        );
     }
 }
 
@@ -533,6 +524,9 @@ impl DesktopRuntimeProfileExtension {
     }
 
     fn start_game_services(&self, state: &RuntimeHostState) {
+        if self.local_game_services_disabled.load(Ordering::Acquire) {
+            return;
+        }
         let capabilities = current_host_capabilities();
         tracing::info!(platform = %capabilities.platform, "host capabilities resolved");
         self.start_log_watcher_for_current_platform(state, &capabilities);

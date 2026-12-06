@@ -12,6 +12,12 @@ impl DesktopRuntimeHostState {
         self.desktop.telemetry.start();
     }
 
+    pub fn disable_local_game_services(&self) {
+        self.extension
+            .local_game_services_disabled
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
     pub fn start_game_services(&self) {
         self.extension.start_game_services(&self.runtime);
     }

@@ -24,6 +24,7 @@ pub(super) fn build_profile_extension(
     desktop: &Arc<DesktopRuntimeBundle>,
 ) -> Arc<DesktopRuntimeProfileExtension> {
     Arc::new(DesktopRuntimeProfileExtension {
+        local_game_services_disabled: AtomicBool::new(false),
         game: Arc::clone(game),
         desktop: Arc::clone(desktop),
         registry_backup_maintenance_running: Arc::new(AtomicBool::new(false)),

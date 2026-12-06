@@ -12,9 +12,14 @@ path = "src/bin/export-bindings.rs"
 required-features = ["bindings-export"]
 
 [dependencies]
+axum = "0.8"
+getrandom = "0.4"
+reqwest = { workspace = true, features = ["json"] }
+tower-http = { version = "0.6", features = ["fs"] }
+vrcx-0-local-server = { path = "../crates/local-server" }
 async-trait = { workspace = true }
 tauri = { version = "2", features = ["tray-icon", "image-ico", "macos-proxy"] }
-serde = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive", "rc"] }
 serde_json = { workspace = true }
 semver = { workspace = true }
 thiserror = { workspace = true }

@@ -1,6 +1,6 @@
 pub const VIDEO_ERROR_EVENT_PREFIX: &str = "VideoError:";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GameLogEvent {
     pub file_name: String,
     pub created_at: String,
@@ -139,7 +139,7 @@ pub fn clean_location(value: &str) -> String {
     value.replace('/', "")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GameLogEventKind {
     Location {
         location: String,

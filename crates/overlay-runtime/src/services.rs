@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use vrcx_0_application_activity::notification::NotificationRemoteFuture;
-use vrcx_0_application_activity::ActivityRouter;
+use vrcx_0_application_activity::{ActivityRouter, ActivitySnapshot};
 use vrcx_0_application_core::{
     ConfigStore, RuntimeAuthScope, TaskSupervisor, WebClient, WorldCache,
 };
@@ -19,6 +19,10 @@ pub trait VrOverlayRuntimeServices: Send + Sync {
     fn tasks(&self) -> &TaskSupervisor;
 
     fn activity_router(&self) -> ActivityRouter;
+
+    fn wrist_activity_snapshot(&self) -> ActivitySnapshot {
+        self.activity_router().snapshot()
+    }
 
     fn hmd_notifications_allowed(&self) -> bool;
 

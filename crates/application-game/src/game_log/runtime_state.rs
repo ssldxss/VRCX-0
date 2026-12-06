@@ -32,7 +32,8 @@ pub struct PlayerState {
     pub join_time_ms: Option<i64>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RuntimeSnapshot {
     pub ready: bool,
     pub has_player_events: bool,

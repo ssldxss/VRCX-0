@@ -1,0 +1,69 @@
+# 自建远程后端
+
+`--remote-server` 运行一份 VRCX-0 Rust 业务后端。VRChat 登录、Pipeline、好友状态机、数据库和通知规则驻留在服务端。Windows、浏览器以及手机浏览器使用同一套 React 页面。退出客户端后，服务进程继续采集。网页里的 VRChat「退出登录」会结束共享会话。
+
+## 部署服务器
+
+推荐在专用账户下运行 Linux 服务。需要 Node 24、Rust、Linux Tauri 构建依赖和 Xvfb。服务器的隐藏 WebView 只用于复用上游 Tauri 命令注册。服务启动后不需要保持浏览器连接。
+
+```bash
+npm ci
+npm run build
+cargo build --release --locked -p vrcx-0 --bin vrcx-0
+mkdir -p /srv/vrcx-0/profile
+export VRCX_REMOTE_TOKEN="$(openssl rand -hex 32)"
+export VRCX_REMOTE_DIST="$PWD/dist"
+xvfb-run -a ./target/release/vrcx-0 --remote-server --data-dir /srv/vrcx-0/profile
+```
+
+把令牌和 `VRCX_REMOTE_DIST` 放进进程管理器的环境文件，重启沿用同一份数据目录。`VRCX_REMOTE_PORT` 默认为 `8789`，只监听 IPv4 loopback。对其他设备提供服务时，用 HTTPS 反向代理转发整个站点，例如 Caddy 配置如下。
+
+```caddyfile
+vrcx.example.net {
+    reverse_proxy 127.0.0.1:8789
+}
+```
+
+令牌赋予共享 VRChat 会话的操作权限。浏览器打开 HTTPS 站点后输入令牌，再在 VRCX-0 界面登录 VRChat。如果 VRChat 要求重新验证，在同一个页面完成验证。其他已经连接的客户端会接收到会话投影。服务端、网页静态资源和 Windows 客户端使用同一次构建对应的源码。
+
+## Windows 游戏电脑
+
+从此分支构建原 Tauri 应用。使用单独的数据目录放本机外壳和 VR 配置，可避免复用已有独立客户端的配置。
+
+```powershell
+$env:VRCX_REMOTE_URL = 'https://vrcx.example.net'
+$env:VRCX_REMOTE_TOKEN = '<服务器令牌>'
+New-Item -Force -ItemType Directory "$env:LOCALAPPDATA\VRCX-0-remote"
+.\vrcx-0.exe --data-dir "$env:LOCALAPPDATA\VRCX-0-remote"
+```
+
+Windows 保留本机启动游戏、进程检测、VRChat 日志读取和 SteamVR 渲染。只应配置一台负责上传的游戏电脑。日志能关联到服务器当前 VRChat 账号时才上传。补传依赖 VRChat 仍保留源文件。超过两分钟或早于服务器已经发布的日志水位的记录走历史写入，避免覆盖当前房间。请将服务器和游戏电脑的系统时钟同步。浏览器和手机浏览器的分享、收藏、邀请和好友页面继续使用原有命令，依赖桌面文件对话框、系统托盘、安装更新等的操作依平台提供。
+
+## QQ 通知
+
+QQ 转发进程使用现有 `vrcnotifier/src/qq.js`，独立于 VRChat 登录。需要当前 QQ Bot AppID 对应的已绑定用户 OpenID 和主动消息权限。安装 vrcnotifier 依赖后，**只启动下面的转发脚本**。
+
+```bash
+export VRCNOTIFIER_DIR=/srv/vrcnotifier
+export QQ_APP_ID='<AppID>'
+export QQ_APP_SECRET='<AppSecret>'
+export QQ_OPENID='<已绑定用户的 OpenID>'
+export VRCX_QQ_WEBHOOK_TOKEN="$(openssl rand -hex 32)"
+export VRCX_QQ_DATABASE=/srv/vrcx-0/profile/qq-deliveries.db
+node scripts/remote/qq-webhook.mjs
+```
+
+从远程界面打开原有通知设置，选择通用 Webhook，地址填写 `http://127.0.0.1:8790/<VRCX_QQ_WEBHOOK_TOKEN>`。如自定义了负载字段，保留 `eventId`、`event`、`title`、`message`。在 Webhook 的筛选设置勾选上线、下线、位置、状态、邀请、戳一戳和群组公告，按收藏好友分组选定联系人，按群组规则设置公告。转发器使用 `eventId` 持久去重。QQ 发送失败时，Webhook 投递面板会记录故障。主动消息接口缺少幂等键，为避免结果不明时重复投递，转发器每个 `eventId` 最多发起一次 QQ 发送尝试。
+
+## 测试与跟进上游
+
+```bash
+npm test -- src/platform/remote
+node --test scripts/remote/qq-webhook.node-check.mjs
+cargo test -p vrcx-0-composition --test headless_notification_webhook
+VRCX_REMOTE_URL=http://127.0.0.1:8789 node scripts/remote/smoke.mjs
+```
+
+烟雾测试检查认证、命令注册和共享存储。合入上游时，检查 [远程命令清单](../src-tauri/src/remote/commands.txt) 中名称仍在 `bindings_export.rs`。新增纯业务命令经过检查后加入清单，客户端继续使用原有生成的参数和返回类型。兼容入口位于 `src/platform/tauri` 和 `src-tauri/src/remote`。
+
+用真实 VRChat 和 QQ 账号检查客户端退出后好友上下线和邀请仍能写入并投递。再次打开 Windows 与网页查看同一好友，再让游戏电脑离线、换房、恢复连接。使用游戏日志历史及当前房间来分别确认补传和实时状态。SteamVR 手腕和头显通知需使用真实 SteamVR 环境验收。

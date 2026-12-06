@@ -3666,6 +3666,7 @@
                         "fields_disabled_note": "Field selection is editable only when Webhook delivery is enabled and Payload Format is Generic JSON.",
                         "field_option_version": "version",
                         "field_option_event": "event",
+                        "field_option_event_id": "Event ID",
                         "field_option_category": "category",
                         "field_option_title": "title",
                         "field_option_message": "message",

@@ -3655,6 +3655,7 @@
                         "fields_disabled_note": "只有启用 Webhook 投递且载荷格式为通用 JSON 时，才能编辑字段选择。",
                         "field_option_version": "version",
                         "field_option_event": "event",
+                        "field_option_event_id": "事件 ID",
                         "field_option_category": "category",
                         "field_option_title": "title",
                         "field_option_message": "message",
