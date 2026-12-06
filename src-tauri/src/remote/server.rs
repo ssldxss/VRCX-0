@@ -413,10 +413,10 @@ async fn companion_snapshot(
         .lock()
         .expect("remote game status lock");
     if observed.is_none_or(|previous| status.observed_at_ms > previous)
-        && (chrono::Utc::now() - status.observed_at)
-            .num_seconds()
-            .abs()
-            < 30
+        && chrono::Utc::now()
+            .timestamp_millis()
+            .abs_diff(status.observed_at_ms)
+            < 30_000
     {
         host.apply_remote_game_process(status.running)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
