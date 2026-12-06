@@ -1,0 +1,17 @@
+{
+    "productName": "VRCX-0 Remote",
+    "identifier": "com.vrcx-0.remote",
+    "app": {
+        "trayIcon": {
+            "id": "main",
+            "iconPath": "icons/icon.png",
+            "tooltip": "VRCX-0 Remote"
+        }
+    },
+    "bundle": {
+        "targets": ["nsis"],
+        "createUpdaterArtifacts": false,
+        "windows": { "certificateThumbprint": null, "timestampUrl": null }
+    },
+    "plugins": { "deep-link": { "desktop": { "schemes": [] } } }
+}

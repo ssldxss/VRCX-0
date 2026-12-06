@@ -2,7 +2,27 @@
 
 `--remote-server` 运行一份 VRCX-0 Rust 业务后端。VRChat 登录、Pipeline、好友状态机、数据库和通知规则驻留在服务端。Windows、浏览器以及手机浏览器使用同一套 React 页面。退出客户端后，服务进程继续采集。网页里的 VRChat「退出登录」会结束共享会话。
 
-## 部署服务器
+## 使用 Docker Compose
+
+在仓库根目录生成访问令牌并启动容器。令牌保存在权限为 `0600` 的 `deploy/remote/.env.local` 中。
+
+```bash
+if [ ! -f deploy/remote/.env.local ]; then
+    (umask 077; printf 'VRCX_REMOTE_TOKEN=%s\nVRCX_REMOTE_PORT=8789\n' "$(openssl rand -hex 32)" > deploy/remote/.env.local)
+fi
+docker compose -f deploy/remote/compose.yaml up -d --build --wait
+```
+
+首次启动后，打开 `http://127.0.0.1:8789`，输入访问令牌，再登录 VRChat。`profile` 卷保存账户会话和数据库。Compose 在 Linux 上使用 host 网络，所以站点仍只监听 loopback。网页、Windows 或手机要从其他设备访问时，使用下文的 HTTPS 反向代理。
+
+停止和查看容器日志时使用同一个 Compose 文件。
+
+```bash
+docker compose -f deploy/remote/compose.yaml stop
+docker compose -f deploy/remote/compose.yaml logs -f --tail 50
+```
+
+## 直接运行服务器
 
 推荐在专用账户下运行 Linux 服务。需要 Node 24、Rust、Linux Tauri 构建依赖和 Xvfb。服务器的隐藏 WebView 只用于复用上游 Tauri 命令注册。服务启动后不需要保持浏览器连接。
 
@@ -28,7 +48,9 @@ vrcx.example.net {
 
 ## Windows 游戏电脑
 
-从此分支构建原 Tauri 应用。使用单独的数据目录放本机外壳和 VR 配置，可避免复用已有独立客户端的配置。
+安装 `VRCX-0 Remote` Windows x64 包后，运行 `Connect-VRCX0-Remote.cmd`。同一台电脑上的 Docker 服务器可用默认地址。填写和网页相同的访问令牌。启动脚本会使用独立的本机数据目录。运行远程模式前可先退出原版 VRCX-0，以释放原有的单实例锁。
+
+也可从 PowerShell 启动原 Tauri 应用。
 
 ```powershell
 $env:VRCX_REMOTE_URL = 'https://vrcx.example.net'

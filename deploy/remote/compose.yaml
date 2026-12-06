@@ -1,0 +1,28 @@
+name: vrcx0-remote
+
+services:
+    server:
+        image: vrcx0-remote:2.36.0
+        build:
+            context: ../..
+            dockerfile: deploy/remote/Dockerfile
+            network: host
+            entitlements: [network.host]
+        network_mode: host
+        restart: unless-stopped
+        env_file: .env.local
+        volumes:
+            - profile:/data
+        healthcheck:
+            test:
+                [
+                    'CMD-SHELL',
+                    'curl -fsS --max-time 4 http://127.0.0.1:$${VRCX_REMOTE_PORT}/ >/dev/null'
+                ]
+            start_period: 15s
+            interval: 15s
+            timeout: 5s
+            retries: 3
+
+volumes:
+    profile:
