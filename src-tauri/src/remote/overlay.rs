@@ -13,5 +13,5 @@ pub(super) struct OverlaySnapshot {
 #[serde(rename_all = "camelCase")]
 pub(super) struct GameStatus {
     pub running: bool,
-    pub observed_at: chrono::DateTime<chrono::Utc>,
+    pub observed_at_ms: i64,
 }

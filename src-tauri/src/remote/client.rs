@@ -84,6 +84,32 @@ pub(crate) async fn remote__request(
         .map_err(|error| format!("Remote backend HTTP {status}: {error}"))
 }
 
+#[tauri::command]
+pub(crate) async fn remote__open_instance(
+    client: State<'_, Client>,
+    url: String,
+) -> Result<bool, String> {
+    let _ = client;
+    let parsed = tauri::Url::parse(&url).map_err(|error| error.to_string())?;
+    if parsed.scheme() != "vrchat"
+        || parsed.host_str() != Some("launch")
+        || !parsed.path().is_empty()
+        || parsed.port().is_some()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || !parsed
+            .query_pairs()
+            .any(|(key, value)| key == "id" && value.starts_with("wrld_"))
+    {
+        return Err("Invalid VRChat instance launch URL".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        vrcx_0_host_desktop::vrchat_ipc::vrcipc_send_with_result(&url).accepted
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 #[cfg(windows)]
 pub(crate) fn start_game_companion(app: &tauri::AppHandle, client: Client) {
     use std::sync::Arc;
@@ -149,7 +175,7 @@ pub(crate) fn start_game_companion(app: &tauri::AppHandle, client: Client) {
             let host = state.runtime_host();
             let status = super::overlay::GameStatus {
                 running: host.is_game_running(),
-                observed_at: chrono::Utc::now(),
+                observed_at_ms: chrono::Utc::now().timestamp_millis(),
             };
             if let Ok(response) = companion_client.post("companion", &status).await {
                 if response.status().is_success() {

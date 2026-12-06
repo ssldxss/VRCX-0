@@ -146,7 +146,7 @@ struct RemoteServer {
     webview: Webview,
     origin: tauri::Url,
     logs: Arc<Mutex<LogIngest>>,
-    game_status_time: Arc<Mutex<Option<chrono::DateTime<chrono::Utc>>>>,
+    game_status_time: Arc<Mutex<Option<i64>>>,
 }
 
 pub(crate) fn setup(
@@ -214,7 +214,9 @@ pub(crate) fn setup(
         loop {
             interval.tick().await;
             let mut observed = game_status_time.lock().expect("remote game status lock");
-            if observed.is_some_and(|time| (chrono::Utc::now() - time).num_seconds() > 30) {
+            if observed.is_some_and(|time| {
+                chrono::Utc::now().timestamp_millis().saturating_sub(time) > 30_000
+            }) {
                 let state = handle.state::<AppState>();
                 match state.runtime_host().apply_remote_game_process(false) {
                     Ok(()) => *observed = None,
@@ -302,7 +304,7 @@ async fn events_page(
 
 async fn rpc(
     State(server): State<RemoteServer>,
-    Json(request): Json<RpcRequest>,
+    Json(mut request): Json<RpcRequest>,
 ) -> (StatusCode, Json<RpcResult>) {
     if !request.args.is_object()
         || !include_str!("commands.txt")
@@ -316,6 +318,24 @@ async fn rpc(
                 request.command
             )))),
         );
+    }
+    if request.command == "app__vrchat_instance_join" {
+        if let Some(input) = request.args.get_mut("input").and_then(Value::as_object_mut) {
+            match input.get("mode").and_then(Value::as_str) {
+                Some("openOnly") => {
+                    return (
+                        StatusCode::OK,
+                        Json(RpcResult::Ok(json!({
+                            "status": "failed", "reason": "Opening a VRChat instance requires the game computer"
+                        }))),
+                    )
+                }
+                None | Some("auto") => {
+                    input.insert("mode".into(), json!("selfInviteOnly"));
+                }
+                _ => {}
+            }
+        }
     }
     let (send, receive) = oneshot::channel();
     let invoke = InvokeRequest {
@@ -392,7 +412,7 @@ async fn companion_snapshot(
         .game_status_time
         .lock()
         .expect("remote game status lock");
-    if observed.is_none_or(|previous| status.observed_at > previous)
+    if observed.is_none_or(|previous| status.observed_at_ms > previous)
         && (chrono::Utc::now() - status.observed_at)
             .num_seconds()
             .abs()
@@ -400,7 +420,7 @@ async fn companion_snapshot(
     {
         host.apply_remote_game_process(status.running)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        *observed = Some(status.observed_at);
+        *observed = Some(status.observed_at_ms);
     }
     let (activity, game_log) = host.remote_overlay_snapshot();
     Ok(Json(OverlaySnapshot { activity, game_log }))

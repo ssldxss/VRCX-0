@@ -3,7 +3,11 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { createUnavailableHostCapabilities } from '@/state/runtimeStore';
 
 import localCommands from '../../../src-tauri/src/remote/client-commands.txt?raw';
-import type { StartupBootstrapSnapshot } from '../tauri/bindings';
+import type {
+    InstanceLaunchInput,
+    InstanceLaunchOutcome,
+    StartupBootstrapSnapshot
+} from '../tauri/bindings';
 import {
     connectRemoteTransport,
     RemoteHistoryExpired,
@@ -245,6 +249,35 @@ export async function invokeRemote<T>(
             ]
         });
         return result;
+    }
+    if (native && command === 'app__vrchat_instance_join') {
+        const { input } = args as { input: InstanceLaunchInput };
+        if (input.mode !== 'selfInviteOnly') {
+            const { resolveVrcLaunchUrl } =
+                await import('@/services/directAccessService');
+            const url = await resolveVrcLaunchUrl(
+                input.location ?? '',
+                input.shortName
+            );
+            if (
+                await invoke<boolean>('remote__open_instance', { url }).catch(
+                    () => false
+                )
+            ) {
+                return {
+                    status: 'opened'
+                } satisfies InstanceLaunchOutcome as T;
+            }
+            if (input.mode === 'openOnly') {
+                return {
+                    status: 'failed',
+                    reason: 'Unable to open this instance in VRChat.'
+                } satisfies InstanceLaunchOutcome as T;
+            }
+            return remote.invoke<T>(command, {
+                input: { ...input, mode: 'selfInviteOnly' }
+            });
+        }
     }
     if (command === 'app__profile_restore_take_last_result') {
         return null as T;

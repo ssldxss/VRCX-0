@@ -228,33 +228,37 @@ mod tests {
         }
 
         crate::bootstrap::init_tls_crypto_provider();
-        let profile = Profile(std::env::temp_dir().join(format!(
-            "vrcx-remote-test-{}",
-            vrcx_0_local_server::generate_token().unwrap()
-        )));
-        std::fs::create_dir_all(&profile.0).unwrap();
-        let host = DesktopRuntimeHostState::new(DesktopRuntimeHostOptions {
-            realtime_origin: "http://localhost:9000".into(),
-            launched_from_autostart: false,
-            app_data_dir: AppDataDirResolution {
-                current_dir: profile.0.clone(),
-                default_dir: profile.0.clone(),
-                persisted_dir: None,
-                cli_dir: Some(profile.0.clone()),
-                source: AppDataDirSource::Cli,
-            },
-            app_version: "2.36.0".into(),
-            app_update_build_label: String::new(),
-            app_update_build_badge: String::new(),
-            app_update_check_disabled: true,
-            updater_port: Arc::new(NoopUpdaterPort),
-            database_maintenance_cache_dir: None,
-            task_executor: Arc::new(Executor),
-        })
-        .unwrap();
-        host.establish_remote_test_identity("usr_test");
+        let new_host = || {
+            let profile = Profile(std::env::temp_dir().join(format!(
+                "vrcx-remote-test-{}",
+                vrcx_0_local_server::generate_token().unwrap()
+            )));
+            std::fs::create_dir_all(&profile.0).unwrap();
+            let host = DesktopRuntimeHostState::new(DesktopRuntimeHostOptions {
+                realtime_origin: "http://localhost:9000".into(),
+                launched_from_autostart: false,
+                app_data_dir: AppDataDirResolution {
+                    current_dir: profile.0.clone(),
+                    default_dir: profile.0.clone(),
+                    persisted_dir: None,
+                    cli_dir: Some(profile.0.clone()),
+                    source: AppDataDirSource::Cli,
+                },
+                app_version: "2.36.0".into(),
+                app_update_build_label: String::new(),
+                app_update_build_badge: String::new(),
+                app_update_check_disabled: true,
+                updater_port: Arc::new(NoopUpdaterPort),
+                database_maintenance_cache_dir: None,
+                task_executor: Arc::new(Executor),
+            })
+            .unwrap();
+            host.establish_remote_test_identity("usr_test");
+            host.apply_remote_game_process(true).unwrap();
+            (profile, host)
+        };
+        let (_profile, host) = new_host();
         host.disable_local_game_services();
-        host.apply_remote_game_process(true).unwrap();
         let now = Utc.with_ymd_and_hms(2026, 12, 6, 10, 0, 0).unwrap();
         let batch = |created_at: &str, file_name: &str, location: &str| {
             super::LogBatch {
@@ -309,6 +313,44 @@ mod tests {
         assert!(
             matches!(&history, GameLogQueryOutput::VisitCount(value) if value.visit_count == 1),
             "{history:?}"
+        );
+
+        // The original ingester reads the same two scans in file order. The remote path
+        // receives the current room first and retries the older file during catch-up.
+        let (_desktop_profile, desktop) = new_host();
+        for scan in [
+            batch(
+                "2026-12-06T09:30:00.000Z",
+                "output_log_2026-12-06_09-29-50.txt",
+                old,
+            ),
+            batch(
+                "2026-12-06T09:59:55.000Z",
+                "output_log_2026-12-06_09-59-50.txt",
+                current,
+            ),
+        ] {
+            desktop
+                .ingest_remote_game_log(
+                    &scan.events,
+                    super::GameLogEventOrigin::InitialScan,
+                    scan.cursor,
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            host.remote_overlay_snapshot().1.location,
+            desktop.remote_overlay_snapshot().1.location
+        );
+        let desktop_history = desktop
+            .local_data()
+            .game_log_query(GameLogQuery::VisitCount {
+                world_id: "wrld_old".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(history).unwrap(),
+            serde_json::to_value(desktop_history).unwrap()
         );
     }
 }

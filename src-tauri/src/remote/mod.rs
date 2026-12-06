@@ -17,8 +17,11 @@ pub(crate) fn is_local_client_command(command: &str) -> bool {
 }
 
 pub(crate) fn handle_client(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
-    let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
-        tauri::generate_handler![client::remote__enabled, client::remote__request];
+    let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        client::remote__enabled,
+        client::remote__request,
+        client::remote__open_instance
+    ];
     handler(invoke)
 }
 pub(crate) use server::setup as setup_server;
