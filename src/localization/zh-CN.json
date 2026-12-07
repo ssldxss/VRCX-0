@@ -1122,6 +1122,7 @@
         "settings": "设置",
         "check_updates": "检查更新",
         "restart": "重启 VRCX-0",
+        "forget_remote_connection": "忘记服务器连接",
         "start_background_mode": "切换到后台模式",
         "logout": "退出登录",
         "quit": "退出 VRCX-0",

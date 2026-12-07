@@ -12,6 +12,7 @@ import {
 
 const desktopCommands = new Set(localCommands.trim().split('\n'));
 const TOKEN_KEY = 'vrcx-remote-token';
+const TAB_TOKEN_KEY = 'vrcx-remote-tab-token';
 const DEVICE_CONFIG_KEY = 'vrcx-remote-device-config';
 const REMOTE_PREFIX = '/remote/v1/';
 const available = { supported: true, enabled: true, available: true };
@@ -72,12 +73,11 @@ const sharedCommands = new Set([
     'app__resize_image_to_fit_limits'
 ]);
 
-const browser: RemoteFrontendPlatform = {
+const browser: Omit<RemoteFrontendPlatform, 'upload' | 'forgetConnection'> = {
     kind: 'web',
     capabilities: browserCapabilities,
     local,
     acceptsRemoteEvent: ({ name }) => name !== 'remoteHmdDelivery',
-    clearCredentials: () => sessionStorage.removeItem(TOKEN_KEY),
     async command<T>(
         server: Parameters<RemoteFrontendPlatform['command']>[0],
         command: string,
@@ -106,39 +106,59 @@ const browser: RemoteFrontendPlatform = {
                     return server<T>(command, args);
                 return null as T;
         }
-    },
-    async upload(kind, file) {
-        if (typeof file === 'string')
-            throw new Error('Choose a file in the browser');
-        const token = sessionStorage.getItem(TOKEN_KEY);
-        if (!token) throw new RemoteUnauthenticated('Access token required');
-        const query = new URLSearchParams({ name: file.name });
-        const response = await fetch(
-            `${REMOTE_PREFIX}import/${kind}?${query}`,
-            {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${token}` },
-                cache: 'no-store',
-                credentials: 'omit',
-                body: file,
-                signal: AbortSignal.timeout(300_000)
-            }
-        );
-        if (response.status === 401)
-            throw new RemoteUnauthenticated('Access token rejected');
-        if (
-            !response.headers.get('content-type')?.includes('application/json')
-        ) {
-            throw new Error(`Upload failed (HTTP ${response.status})`);
-        }
-        return response.json();
     }
 };
 
+function forgetToken(token: string) {
+    for (const [storage, key] of [
+        [localStorage, TOKEN_KEY],
+        [sessionStorage, TAB_TOKEN_KEY],
+        [sessionStorage, TOKEN_KEY]
+    ] as const) {
+        if (storage.getItem(key) === token) storage.removeItem(key);
+    }
+}
+
+function browserConnection(token: string): RemoteFrontendPlatform {
+    return {
+        ...browser,
+        forgetConnection() {
+            forgetToken(token);
+            location.reload();
+        },
+        async upload(kind, file) {
+            if (typeof file === 'string')
+                throw new Error('Choose a file in the browser');
+            const query = new URLSearchParams({ name: file.name });
+            const response = await fetch(
+                `${REMOTE_PREFIX}import/${kind}?${query}`,
+                {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` },
+                    cache: 'no-store',
+                    credentials: 'omit',
+                    body: file,
+                    signal: AbortSignal.timeout(300_000)
+                }
+            );
+            if (response.status === 401)
+                throw new RemoteUnauthenticated('Access token rejected');
+            if (
+                !response.headers
+                    .get('content-type')
+                    ?.includes('application/json')
+            ) {
+                throw new Error(`Upload failed (HTTP ${response.status})`);
+            }
+            return response.json();
+        }
+    };
+}
+
 export async function initializeBrowserFrontend(root: HTMLElement) {
     document.documentElement.dataset.vrcxRemoteBrowser = 'true';
-    const open = async (token: string) => {
-        await connectRemoteFrontend(browser, async (path, body) => {
+    const open = (token: string) =>
+        connectRemoteFrontend(browserConnection(token), async (path, body) => {
             const response = await fetch(`${REMOTE_PREFIX}${path}`, {
                 method: 'POST',
                 headers: {
@@ -148,7 +168,9 @@ export async function initializeBrowserFrontend(root: HTMLElement) {
                 cache: 'no-store',
                 credentials: 'omit',
                 body: JSON.stringify(body),
-                signal: AbortSignal.timeout(65_000)
+                signal: AbortSignal.timeout(
+                    path === 'events' && body === null ? 8000 : 65_000
+                )
             });
             if (response.status === 401)
                 throw new RemoteUnauthenticated('Access token rejected');
@@ -158,17 +180,50 @@ export async function initializeBrowserFrontend(root: HTMLElement) {
                 );
             return response.json();
         });
-        sessionStorage.setItem(TOKEN_KEY, token);
+
+    const save = (token: string, remember: boolean) => {
+        if (remember) {
+            localStorage.setItem(TOKEN_KEY, token);
+            sessionStorage.removeItem(TAB_TOKEN_KEY);
+        } else {
+            sessionStorage.setItem(TAB_TOKEN_KEY, token);
+            localStorage.removeItem(TOKEN_KEY);
+        }
+        sessionStorage.removeItem(TOKEN_KEY);
     };
-    const saved = sessionStorage.getItem(TOKEN_KEY);
-    if (saved) {
+    const connect = async (token: string, _url: string, remember: boolean) => {
+        await open(token);
+        save(token, remember);
+    };
+
+    const tabToken = sessionStorage.getItem(TAB_TOKEN_KEY);
+    const saved =
+        tabToken ??
+        localStorage.getItem(TOKEN_KEY) ??
+        sessionStorage.getItem(TOKEN_KEY);
+    if (saved !== null) {
+        const retry = async () => {
+            try {
+                await open(saved);
+            } catch (error) {
+                if (error instanceof RemoteUnauthenticated) forgetToken(saved);
+                throw error;
+            }
+            if (!tabToken && sessionStorage.getItem(TOKEN_KEY) === saved) {
+                save(saved, true);
+            }
+        };
         try {
-            await open(saved);
+            await retry();
             return;
         } catch (error) {
-            await connectionForm(root, open, String(error));
+            await connectionForm(root, connect, {
+                initialError: String(error),
+                retry:
+                    error instanceof RemoteUnauthenticated ? undefined : retry
+            });
             return;
         }
     }
-    await connectionForm(root, open);
+    await connectionForm(root, connect);
 }

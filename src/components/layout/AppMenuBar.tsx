@@ -5,7 +5,11 @@ import { useNavigate } from 'react-router';
 import { AboutVrcxDialog } from '@/components/about/AboutDialog';
 import { OpenSourceNoticeDialog } from '@/components/hosts/system-dialogs/OpenSourceNoticeDialog';
 import { cn } from '@/lib/utils';
-import { isRemoteBrowser, isRemoteFrontend } from '@/platform/remote/session';
+import {
+    forgetRemoteConnection,
+    isRemoteBrowser,
+    isRemoteFrontend
+} from '@/platform/remote/session';
 import { commands } from '@/platform/tauri/bindings';
 import { logoutFromReactShell } from '@/services/authExecutionService';
 import { startBackgroundModeForCurrentSession } from '@/services/backgroundModeService';
@@ -188,6 +192,21 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
                         </MenubarGroup>
                         <MenubarSeparator />
                         <MenubarGroup>
+                            {standalone ? null : (
+                                <MenuItem
+                                    onClick={() => {
+                                        void forgetRemoteConnection().catch(
+                                            (error: unknown) =>
+                                                toast.add({
+                                                    type: 'error',
+                                                    title: String(error)
+                                                })
+                                        );
+                                    }}
+                                >
+                                    {t('app_menu.forget_remote_connection')}
+                                </MenuItem>
+                            )}
                             <MenuItem
                                 variant="destructive"
                                 onClick={() => {

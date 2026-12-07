@@ -8,6 +8,19 @@ use tokio::sync::OnceCell;
 
 use super::token_is_valid;
 
+#[derive(serde::Serialize)]
+#[serde(tag = "code", content = "message", rename_all = "camelCase")]
+pub(crate) enum ConnectionError {
+    Unauthorized,
+    Failed(String),
+}
+
+impl From<String> for ConnectionError {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Session {
     client: OnceCell<Client>,
@@ -49,15 +62,15 @@ impl Client {
         Ok(Self { base, token, http })
     }
 
-    async fn check_connection(&self) -> Result<(), String> {
+    async fn check_connection(&self) -> Result<(), ConnectionError> {
         tokio::time::timeout(Duration::from_secs(8), async {
             let response = self.post("events", &Option::<super::Cursor>::None).await?;
             let status = response.status();
             if status == reqwest::StatusCode::UNAUTHORIZED {
-                return Err("Remote backend rejected the access token".into());
+                return Err(ConnectionError::Unauthorized);
             }
             if !status.is_success() {
-                return Err(format!("Remote backend returned HTTP {status}"));
+                return Err(format!("Remote backend returned HTTP {status}").into());
             }
             response
                 .json::<super::EventPage>()
@@ -96,31 +109,88 @@ pub(crate) async fn remote__connect(
     session: State<'_, Session>,
     url: Option<String>,
     token: Option<String>,
-) -> Result<bool, String> {
+    remember: Option<bool>,
+) -> Result<bool, ConnectionError> {
     if session.client.get().is_some() {
         return Ok(true);
     }
-    let (url, token) = match (url, token) {
-        (Some(url), Some(token)) => (url, token),
+    #[cfg(windows)]
+    let identifier = app.config().identifier.as_str();
+    let (url, token, entered, saved) = match (url, token) {
+        (Some(url), Some(token)) => (url, token, true, false),
         (None, None) => match std::env::var("VRCX_REMOTE_URL") {
-            Ok(url) => (url, std::env::var("VRCX_REMOTE_TOKEN").unwrap_or_default()),
-            Err(_) => return Ok(false),
+            Ok(url) => (
+                url,
+                std::env::var("VRCX_REMOTE_TOKEN").unwrap_or_default(),
+                false,
+                false,
+            ),
+            Err(_) => {
+                #[cfg(windows)]
+                {
+                    let Some(credentials) = super::credentials::read(identifier)
+                        .map_err(|error| format!("Could not read saved connection: {error}"))?
+                    else {
+                        return Ok(false);
+                    };
+                    (credentials.url, credentials.token, false, true)
+                }
+                #[cfg(not(windows))]
+                return Ok(false);
+            }
         },
-        _ => return Err("Both a server URL and access token are required".into()),
+        _ => {
+            return Err(ConnectionError::Failed(
+                "Both a server URL and access token are required".into(),
+            ));
+        }
     };
     session
         .client
         .get_or_try_init(|| async {
             let client = Client::new(&url, token.trim().into())?;
-            client.check_connection().await?;
+            let result = client.check_connection().await;
             #[cfg(windows)]
-            start_game_companion(&app, client.clone());
+            {
+                if saved && matches!(result, Err(ConnectionError::Unauthorized)) {
+                    super::credentials::remove(identifier)
+                        .map_err(|error| format!("Could not remove saved connection: {error}"))?;
+                }
+                result?;
+                if entered {
+                    let persistence = if remember.unwrap_or(true) {
+                        super::credentials::write(identifier, url.trim(), &client.token)
+                    } else {
+                        super::credentials::remove(identifier)
+                    };
+                    persistence.map_err(|error| {
+                        format!("Could not save connection preference: {error}")
+                    })?;
+                }
+                start_game_companion(&app, client.clone());
+            }
             #[cfg(not(windows))]
-            let _ = app;
-            Ok::<_, String>(client)
+            {
+                let _ = (app, remember, entered, saved);
+                result?;
+            }
+            Ok::<_, ConnectionError>(client)
         })
         .await?;
     Ok(true)
+}
+
+#[tauri::command]
+pub(crate) async fn remote__forget_connection(
+    app: tauri::AppHandle,
+    _session: State<'_, Session>,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    super::credentials::remove(&app.config().identifier)
+        .map_err(|error| format!("Could not remove saved connection: {error}"))?;
+    crate::commands::host::window::restart_now(&app)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -128,23 +198,23 @@ pub(crate) async fn remote__request(
     session: State<'_, Session>,
     path: String,
     body: Value,
-) -> Result<Value, String> {
+) -> Result<Value, ConnectionError> {
     if !matches!(path.as_str(), "rpc" | "events") {
-        return Err("Unknown remote endpoint".into());
+        return Err(ConnectionError::Failed("Unknown remote endpoint".into()));
     }
     let client = session
         .client
         .get()
-        .ok_or("Remote server is not connected")?;
+        .ok_or_else(|| ConnectionError::Failed("Remote server is not connected".into()))?;
     let response = client.post(&path, &body).await?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("Remote backend rejected VRCX_REMOTE_TOKEN".into());
+        return Err(ConnectionError::Unauthorized);
     }
     response
         .json()
         .await
-        .map_err(|error| format!("Remote backend HTTP {status}: {error}"))
+        .map_err(|error| ConnectionError::Failed(format!("Remote backend HTTP {status}: {error}")))
 }
 
 #[tauri::command]

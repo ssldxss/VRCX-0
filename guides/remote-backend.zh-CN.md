@@ -13,7 +13,7 @@ fi
 docker compose -f deploy/remote/compose.yaml up -d --build --wait
 ```
 
-首次启动后，打开 `http://127.0.0.1:8789`，输入访问令牌，再登录 VRChat。`profile` 卷保存账户会话和数据库。Compose 在 Linux 上使用 host 网络，所以站点仍只监听 loopback。网页、Windows 或手机要从其他设备访问时，使用下文的 HTTPS 反向代理。
+首次启动后，打开 `http://127.0.0.1:8789`，输入访问令牌，再登录 VRChat。网页默认在当前浏览器配置中按站点保存已验证的令牌，重新打开时自动连接。临时使用时可取消「记住访问令牌」，让令牌只保留在当前标签页会话里。`profile` 卷保存账户会话和数据库。Compose 在 Linux 上使用 host 网络，所以站点仍只监听 loopback。网页、Windows 或手机要从其他设备访问时，使用下文的 HTTPS 反向代理。
 
 只使用 Windows 客户端时，可在 `deploy/remote/.env.local` 设置 `VRCX_REMOTE_WEB_UI=0`，然后运行 `docker compose -f deploy/remote/compose.yaml up -d`。此时网页入口返回 404，客户端仍能通过 API 连接和登录，健康检查使用 `/healthz`。也可以构建 `deploy/remote/Dockerfile` 的 `api-runtime` 阶段，镜像只包含 API 运行所需的文件。服务器内部通过隐藏的 Tauri WebView 调用上游命令注册表。
 
@@ -50,7 +50,7 @@ vrcx.example.net {
 
 ## Windows 游戏电脑
 
-安装 Windows x64 包后，从开始菜单打开 `VRCX-0 Remote`。在应用窗口填写服务器地址和访问令牌。同一台电脑上的 Docker 服务器可用默认地址。如果连接失败，可以在同一窗口修改后重试。应用记住服务器地址，每次启动重新填写令牌。也可以用环境变量设置地址和令牌。
+安装 Windows x64 包后，从开始菜单打开 `VRCX-0 Remote`。在应用窗口填写服务器地址和访问令牌。同一台电脑上的 Docker 服务器可用默认地址。初次连接成功后，应用默认将令牌保存到当前 Windows 用户的凭据管理器，重启时自动连接。服务器暂时离线时可重试已保存的连接。服务器拒绝旧令牌时会返回连接表单。在应用菜单可选择「忘记服务器连接」来清除客户端的凭据。也可以用环境变量设置地址和令牌，环境变量优先用于自动连接。
 
 ```powershell
 $env:VRCX_REMOTE_URL = 'https://vrcx.example.net'

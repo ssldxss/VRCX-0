@@ -26,7 +26,7 @@ export interface RemoteFrontendPlatform {
     command<T>(server: Invoke, command: string, args?: unknown): Promise<T>;
     upload(kind: ImportKind, file: File | string): Promise<unknown>;
     acceptsRemoteEvent(event: RemoteEvent): boolean;
-    clearCredentials?(): void;
+    forgetConnection?(): void | Promise<void>;
 }
 
 export class RemoteUnauthenticated extends Error {}
@@ -78,6 +78,10 @@ export async function uploadRemoteImport<T>(
     return commandResponse(await session.platform.upload(kind, file));
 }
 
+export async function forgetRemoteConnection() {
+    await session?.platform.forgetConnection?.();
+}
+
 export function startRemoteEvents(dispatch: (event: RemoteEvent) => void) {
     if (!session || polling) return;
     const { transport, platform } = session;
@@ -89,14 +93,17 @@ export function startRemoteEvents(dispatch: (event: RemoteEvent) => void) {
                     if (platform.acceptsRemoteEvent(event)) dispatch(event);
                 }
             } catch (error) {
-                if (
-                    error instanceof RemoteHistoryExpired ||
-                    error instanceof RemoteUnauthenticated
-                ) {
-                    if (error instanceof RemoteUnauthenticated)
-                        platform.clearCredentials?.();
+                if (error instanceof RemoteHistoryExpired) {
                     location.reload();
                     return;
+                }
+                if (error instanceof RemoteUnauthenticated) {
+                    try {
+                        await forgetRemoteConnection();
+                        return;
+                    } catch {
+                        // Retry if the native client could not clear the connection.
+                    }
                 }
                 await new Promise((resolve) => setTimeout(resolve, 1500));
             }

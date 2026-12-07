@@ -1123,6 +1123,7 @@
         "settings": "Settings",
         "check_updates": "Check for Updates",
         "restart": "Restart VRCX-0",
+        "forget_remote_connection": "Forget Server Connection",
         "start_background_mode": "Switch to Background Mode",
         "logout": "Sign Out",
         "quit": "Quit VRCX-0",

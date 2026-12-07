@@ -11,6 +11,7 @@ import { connectionForm } from './connectionForm';
 import {
     commandResponse,
     connectRemoteFrontend,
+    RemoteUnauthenticated,
     type RemoteFrontendPlatform,
     uploadRemoteImport
 } from './session';
@@ -20,11 +21,31 @@ const SERVER_URL_KEY = 'vrcx-remote-server-url';
 const local: RemoteFrontendPlatform['local'] = (command, args) =>
     invoke(command, args as Record<string, unknown> | undefined);
 
+async function nativeConnection<T>(
+    command: string,
+    args?: Record<string, unknown>
+): Promise<T> {
+    try {
+        return await invoke<T>(command, args);
+    } catch (error) {
+        if (error && typeof error === 'object' && 'code' in error) {
+            if (error.code === 'unauthorized') {
+                throw new RemoteUnauthenticated('Access token rejected');
+            }
+            if ('message' in error && typeof error.message === 'string') {
+                throw new Error(error.message);
+            }
+        }
+        throw error;
+    }
+}
+
 const desktop: RemoteFrontendPlatform = {
     kind: 'desktop',
     capabilities: () => local('app__get_host_capabilities'),
     local,
     acceptsRemoteEvent: (event) => event.name !== 'updateIsGameRunning',
+    forgetConnection: () => invoke('remote__forget_connection'),
     upload(kind, path) {
         if (typeof path !== 'string')
             throw new Error('Choose a file using the Windows dialog');
@@ -136,26 +157,40 @@ export async function initializeDesktopFrontend(root: HTMLElement) {
     if (!(await invoke<boolean>('remote__enabled'))) return;
     const connect = () =>
         connectRemoteFrontend(desktop, (path, body) =>
-            invoke('remote__request', { path, body })
+            nativeConnection('remote__request', { path, body })
         );
     let initialError = '';
+    let retry: (() => Promise<void>) | undefined;
+    const restore = async () => {
+        if (!(await nativeConnection<boolean>('remote__connect'))) return false;
+        await connect();
+        return true;
+    };
     try {
-        if (await invoke<boolean>('remote__connect')) {
-            await connect();
-            return;
-        }
+        if (await restore()) return;
     } catch (error) {
         initialError = String(error);
+        if (!(error instanceof RemoteUnauthenticated)) {
+            retry = async () => {
+                if (!(await restore())) {
+                    throw new RemoteUnauthenticated('Access token required');
+                }
+            };
+        }
     }
     await connectionForm(
         root,
-        async (token, url) => {
-            await invoke('remote__connect', { url, token });
+        async (token, url, remember) => {
+            await nativeConnection('remote__connect', { url, token, remember });
             await connect();
             localStorage.setItem(SERVER_URL_KEY, url);
         },
-        initialError,
-        localStorage.getItem(SERVER_URL_KEY) ?? 'http://127.0.0.1:8789',
-        connectionChrome()
+        {
+            initialError,
+            retry,
+            serverUrl:
+                localStorage.getItem(SERVER_URL_KEY) ?? 'http://127.0.0.1:8789',
+            chrome: connectionChrome()
+        }
     );
 }
