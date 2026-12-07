@@ -95,10 +95,20 @@ npm test -- src/platform/remote
 node --test scripts/remote/qq-webhook.node-check.mjs
 cargo test -p vrcx-0-composition --test headless_notification_webhook
 cargo test --no-default-features -p vrcx-0 --lib remote::logs
-cargo test -p vrcx-0-application-realtime ws_trace_replay_matches_golden
 VRCX_REMOTE_URL=http://127.0.0.1:8789 node scripts/remote/smoke.mjs
 ```
 
 烟雾测试检查认证、命令注册和共享存储。合入上游时，检查 [远程命令清单](../src-tauri/src/remote/commands.txt) 中名称仍在 `bindings_export.rs`。新增纯业务命令经过检查后加入清单，客户端继续使用原有生成的参数和返回类型。兼容入口位于 `src/platform/tauri` 和 `src-tauri/src/remote`。
+
+用 [好友状态样例](../scripts/remote/fixtures/friend-presence.jsonl) 比较上游原版和合入远程功能后的版本。先在原版工作树执行第一条命令生成基准，在试合入的工作树执行第二条命令比较结果。变量 `VRCX0_WS_TRACE` 指向同一份 JSONL 的绝对路径。也可将它指向按同一格式捕获的 Pipeline 记录。
+
+```bash
+VRCX0_REPLAY_DUMP=/tmp/vrcx-presence-golden.jsonl cargo test --locked \
+  -p vrcx-0-application-realtime ws_trace_replay_matches_golden -- --ignored
+VRCX0_REPLAY_EXPECT=/tmp/vrcx-presence-golden.jsonl cargo test --locked \
+  -p vrcx-0-application-realtime ws_trace_replay_matches_golden -- --ignored
+```
+
+在 `codex/remote-upstream-dec07` 试合入 `243bde63b` 后，样例中的上线、换房、可加入状态、离线和迟到事件得到了与上游一致的状态变化及动态记录。游戏日志测试让原版按文件顺序处理，远程版按网络到达顺序接收并重复补传旧文件。两端最终显示相同房间，旧房间历史都只计一次。
 
 用真实 VRChat 和 QQ 账号检查客户端退出后好友上下线和邀请仍能写入并投递。再次打开 Windows 与网页查看同一好友，再让游戏电脑离线、换房、恢复连接。使用游戏日志历史及当前房间来分别确认补传和实时状态。SteamVR 手腕和头显通知需使用真实 SteamVR 环境验收。
