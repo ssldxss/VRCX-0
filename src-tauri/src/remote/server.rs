@@ -211,7 +211,7 @@ pub(crate) fn setup(
                 chrono::Utc::now().timestamp_millis().saturating_sub(time) > 30_000
             }) {
                 let state = handle.state::<AppState>();
-                match state.runtime_host().apply_remote_game_process(false) {
+                match state.runtime_host().expire_remote_game_status() {
                     Ok(()) => *observed = None,
                     Err(error) => tracing::warn!(%error, "failed to expire game computer status"),
                 }

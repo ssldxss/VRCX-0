@@ -153,6 +153,48 @@ struct ReplayCheckpoint {
     replayed_departures: Vec<String>,
 }
 
+impl ReplayCheckpoint {
+    fn load(config: &dyn vrcx_0_application_core::ConfigStore) -> Option<Self> {
+        match config.get_string("gameLogReplayCheckpoint", "") {
+            Ok(value) if value.is_empty() => None,
+            Ok(value) => {
+                match serde_json::from_str(&value) {
+                    Ok(checkpoint) => Some(checkpoint),
+                    Err(error) => {
+                        tracing::warn!("invalid GameLog replay checkpoint; rebuilding the current log: {error}");
+                        None
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!("failed to load GameLog replay checkpoint: {error}");
+                None
+            }
+        }
+    }
+}
+
+impl GameLogIngestEngine {
+    pub fn for_history_scan(
+        config: &dyn vrcx_0_application_core::ConfigStore,
+        next: &crate::GameLogScanCursor,
+    ) -> Self {
+        let mut engine = Self::default();
+        if let Some(checkpoint) = ReplayCheckpoint::load(config) {
+            let previous = checkpoint.cursor;
+            if previous.file_name == next.file_name
+                && previous.file_created_at == next.file_created_at
+                && previous.position() == next.start_position
+                && previous.authenticated_user().map(|user| &user.user_id)
+                    == next.authenticated_user().map(|user| &user.user_id)
+            {
+                engine.restore_state(checkpoint.state);
+            }
+        }
+        engine
+    }
+}
+
 struct PendingGameLogWrite {
     owner_user_id: OwnerId,
     output: GameLogIngestOutput,
@@ -174,22 +216,7 @@ pub struct GameLogProcessor {
 impl GameLogProcessor {
     pub fn new(deps: GameLogProcessorDeps) -> Self {
         let mut engine = GameLogIngestEngine::default();
-        let checkpoint = match deps.config.get_string("gameLogReplayCheckpoint", "") {
-            Ok(value) if value.is_empty() => None,
-            Ok(value) => {
-                match serde_json::from_str::<ReplayCheckpoint>(&value) {
-                    Ok(checkpoint) => Some(checkpoint),
-                    Err(error) => {
-                        tracing::warn!("invalid GameLog replay checkpoint; rebuilding the current log: {error}");
-                        None
-                    }
-                }
-            }
-            Err(error) => {
-                tracing::warn!("failed to load GameLog replay checkpoint: {error}");
-                None
-            }
-        };
+        let checkpoint = ReplayCheckpoint::load(deps.config.as_ref());
         let mut scan_cursor = None;
         let mut replayed_departures = Vec::new();
         if !deps

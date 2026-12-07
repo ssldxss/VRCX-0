@@ -38,6 +38,16 @@ impl DesktopRuntimeHostState {
         Ok(())
     }
 
+    pub fn remote_game_log_history_engine(
+        &self,
+        cursor: &vrcx_0_application_game::GameLogScanCursor,
+    ) -> vrcx_0_application_game::GameLogIngestEngine {
+        vrcx_0_application_game::GameLogIngestEngine::for_history_scan(
+            self.runtime.desktop_assembly().config_store().as_ref(),
+            cursor,
+        )
+    }
+
     pub fn write_remote_game_log_history(
         &self,
         owner: &vrcx_0_core::OwnerId,
@@ -127,6 +137,15 @@ impl DesktopRuntimeHostState {
     }
 
     pub fn apply_remote_game_process(&self, running: bool) -> Result<()> {
+        self.update_remote_game_status(running, true)
+    }
+
+    pub fn expire_remote_game_status(&self) -> Result<()> {
+        // A disconnected companion does not establish that VRChat closed.
+        self.update_remote_game_status(false, false)
+    }
+
+    fn update_remote_game_status(&self, running: bool, process_observed: bool) -> Result<()> {
         use vrcx_0_application_core::GameProcessEventSink;
         let changed = self.host_session_projection().is_game_running != running;
         if !changed {
@@ -138,7 +157,9 @@ impl DesktopRuntimeHostState {
             game_changed: changed,
         };
         self.game.session_runtime.on_game_process_event(event)?;
-        self.game.game_log_runtime.on_game_process_event(event)?;
+        if process_observed {
+            self.game.game_log_runtime.on_game_process_event(event)?;
+        }
         Ok(())
     }
 

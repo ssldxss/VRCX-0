@@ -112,12 +112,31 @@ const SESSION_LOCATION_COLUMNS: [&str; 7] = [
     COL_GROUP_NAME,
 ];
 
+// The watcher writes second-precision Z timestamps. Realtime uses the receipt
+// timestamp with a UTC offset. A realtime start inside a timed stay in the same
+// room is a second observation of that stay.
+const EXCLUDE_OVERLAPPING_REALTIME_VISIT: &str = "
+    NOT (
+        substr(gamelog_location.created_at, -6) = '+00:00'
+        AND EXISTS (
+            SELECT 1 FROM gamelog_location AS logged
+            WHERE logged.owner_id = gamelog_location.owner_id
+              AND logged.location = gamelog_location.location
+              AND logged.created_at <= strftime('%Y-%m-%dT%H:%M:%fZ', gamelog_location.created_at)
+              AND substr(logged.created_at, -5) = '.000Z'
+              AND logged.time > 0
+              AND julianday(gamelog_location.created_at) < julianday(logged.created_at) + logged.time / 86400000.0
+        )
+    )
+";
+
 fn session_location_segments_sql(has_cursor: bool, limit: i64) -> String {
     let mut query = Query::select();
     query
         .columns(SESSION_LOCATION_COLUMNS.into_iter().map(ident))
         .from(ident(TABLE_LOCATION))
-        .and_where(owner_scope_expr());
+        .and_where(owner_scope_expr())
+        .and_where(Expr::cust(EXCLUDE_OVERLAPPING_REALTIME_VISIT));
     if has_cursor {
         query.and_where(Expr::col(ident(COL_ID)).lt(Expr::cust("@beforeId")));
     }
@@ -134,6 +153,7 @@ fn session_location_segments_by_date_range_sql(limit: i64) -> String {
         .and_where(Expr::col(ident(COL_CREATED_AT)).gte(Expr::cust("@afterDate")))
         .and_where(Expr::col(ident(COL_CREATED_AT)).lte(Expr::cust("@beforeDate")))
         .and_where(owner_scope_expr())
+        .and_where(Expr::cust(EXCLUDE_OVERLAPPING_REALTIME_VISIT))
         .order_by(ident(COL_ID), Order::Desc)
         .limit(u64::try_from(limit).unwrap_or(0))
         .to_string(SqliteQueryBuilder)
@@ -778,6 +798,41 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn sessions_keep_the_log_visit_when_realtime_also_observed_the_same_stay() -> Result<(), Error>
+    {
+        let dir = TestDir::new("gamelog-overlapping-visits");
+        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+        ensure_game_log_tables(&db)?;
+        for (id, created_at, time) in [
+            (1, "2026-05-14T01:01:00.000Z", 120_000),
+            (2, "2026-05-14T01:02:00.952002100+00:00", 59_000),
+            (3, "2026-05-14T01:05:00.512000200+00:00", 0),
+        ] {
+            db.execute_non_query(
+                "INSERT INTO gamelog_location (id, created_at, location, time) VALUES (@id, @createdAt, 'wrld_test:1', @time)",
+                &ParamsBuilder::new()
+                    .set("id", id)
+                    .set("createdAt", created_at)
+                    .set("time", time)
+                    .build(),
+            )?;
+        }
+
+        let owner = OwnerId::new("");
+        let recent = get_session_location_segments(&db, &owner, None, 20)?;
+        assert_eq!(recent.iter().map(|row| row.id).collect::<Vec<_>>(), [3, 1]);
+        let range = get_session_location_segments_by_date_range(
+            &db,
+            &owner,
+            "2026-05-14T00:00:00.000Z",
+            "2026-05-14T02:00:00.000Z",
+            20,
+        )?;
+        assert_eq!(range, recent);
+        Ok(())
     }
 
     #[test]
