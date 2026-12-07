@@ -1,6 +1,7 @@
 {
     "productName": "VRCX-0 Remote",
     "identifier": "com.vrcx-0.remote",
+    "build": { "features": ["remote-client-only"] },
     "app": {
         "trayIcon": {
             "id": "main",

@@ -93,6 +93,7 @@ libc = "0.2"
 
 [features]
 default = ["steamvr-overlay", "openxr-overlay"]
+remote-client-only = []
 bindings-export = []
 devtools = ["tauri/devtools"]
 devkit = ["devtools"]

@@ -14,16 +14,20 @@ RUN npm run build && \
     cargo build --release --locked -p vrcx-0 --bin vrcx-0 --no-default-features --jobs 4 && \
     mkdir /output && cp target/release/vrcx-0 /output/ && cp -a dist /output/
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim AS api-runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl dbus-daemon dbus-x11 fonts-dejavu-core libayatana-appindicator3-1 \
     libstdc++6 libwebkit2gtk-4.1-0 libxdo3 tini xauth xvfb && \
     rm -rf /var/lib/apt/lists/* && \
     useradd --uid 10001 --create-home --home-dir /data vrcx
 WORKDIR /opt/vrcx-0
-COPY --from=artifacts /output/ /opt/vrcx-0/
-ENV VRCX_REMOTE_DIST=/opt/vrcx-0/dist \
+COPY --from=artifacts /output/vrcx-0 /opt/vrcx-0/
+ENV VRCX_REMOTE_WEB_UI=0 \
     VRCX_REMOTE_PORT=8789 \
     RUST_LOG=vrcx_0=info
 USER vrcx
 ENTRYPOINT ["/usr/bin/tini", "-g", "--", "dbus-run-session", "--", "xvfb-run", "-a", "/opt/vrcx-0/vrcx-0", "--remote-server", "--data-dir", "/data"]
+
+FROM api-runtime AS runtime
+COPY --from=artifacts /output/dist/ /opt/vrcx-0/dist/
+ENV VRCX_REMOTE_WEB_UI=1 VRCX_REMOTE_DIST=/opt/vrcx-0/dist

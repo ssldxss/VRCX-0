@@ -16,6 +16,7 @@ import {
 } from './transport';
 
 const TOKEN_KEY = 'vrcx-remote-token';
+const SERVER_URL_KEY = 'vrcx-remote-server-url';
 const REMOTE_PREFIX = '/remote/v1/';
 const desktopCommands = new Set(localCommands.trim().split('\n'));
 
@@ -67,12 +68,28 @@ async function browserRequest(token: string, path: string, body: unknown) {
 
 function connectionForm(
     root: HTMLElement,
-    connect: (token: string) => Promise<void>,
-    initialError = ''
+    connect: (token: string, url: string) => Promise<void>,
+    initialError = '',
+    serverUrl?: string
 ): Promise<void> {
     const chinese = navigator.language.toLowerCase().startsWith('zh');
     const form = document.createElement('form');
-    form.className = 'mx-auto mt-24 grid w-[min(90vw,26rem)] gap-4';
+    form.className = 'mx-auto mt-12 grid w-[min(90vw,26rem)] gap-3 p-4';
+    let address: HTMLInputElement | undefined;
+    if (serverUrl !== undefined) {
+        const addressLabel = document.createElement('label');
+        addressLabel.htmlFor = 'remote-url';
+        addressLabel.textContent = chinese
+            ? '远程服务器地址'
+            : 'Remote server URL';
+        address = document.createElement('input');
+        address.id = 'remote-url';
+        address.type = 'url';
+        address.className = 'rounded border bg-background px-3 py-2';
+        address.value = serverUrl;
+        address.required = true;
+        form.append(addressLabel, address);
+    }
     const label = document.createElement('label');
     label.htmlFor = 'remote-token';
     label.textContent = chinese
@@ -92,20 +109,21 @@ function connectionForm(
     button.textContent = chinese ? '连接' : 'Connect';
     form.append(label, input, button, status);
     root.replaceChildren(form);
-    input.focus();
+    (address ?? input).focus();
 
     return new Promise((resolve) => {
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             button.disabled = true;
-            status.textContent = '';
-            void connect(input.value.trim())
+            status.textContent = chinese ? '正在连接…' : 'Connecting…';
+            void connect(input.value.trim(), address?.value.trim() ?? '')
                 .then(() => {
                     form.remove();
                     resolve();
                 })
                 .catch((error: unknown) => {
-                    status.textContent = String(error);
+                    status.textContent =
+                        error instanceof Error ? error.message : String(error);
                     button.disabled = false;
                     input.focus();
                 });
@@ -128,18 +146,28 @@ export async function initializeRemoteFrontend(
         if (!(await invoke<boolean>('remote__enabled'))) {
             return;
         }
-        for (;;) {
-            try {
-                await connect((path, body) =>
-                    invoke('remote__request', { path, body })
-                );
-                root.replaceChildren();
+        const connectNative = () =>
+            connect((path, body) => invoke('remote__request', { path, body }));
+        let initialError = '';
+        try {
+            if (await invoke<boolean>('remote__connect')) {
+                await connectNative();
                 return;
-            } catch (error) {
-                root.textContent = `VRCX-0 · ${String(error)}`;
-                await new Promise((resolve) => setTimeout(resolve, 2500));
             }
+        } catch (error) {
+            initialError = String(error);
         }
+        await connectionForm(
+            root,
+            async (token, url) => {
+                await invoke('remote__connect', { url, token });
+                await connectNative();
+                localStorage.setItem(SERVER_URL_KEY, url);
+            },
+            initialError,
+            localStorage.getItem(SERVER_URL_KEY) ?? 'http://127.0.0.1:8789'
+        );
+        return;
     }
     document.documentElement.dataset.vrcxRemoteBrowser = 'true';
     const open = async (token: string) => {

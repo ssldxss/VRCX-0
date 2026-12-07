@@ -7,9 +7,8 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse};
 use tauri::webview::InvokeRequest;
@@ -21,32 +20,13 @@ use vrcx_0_local_server::{generate_token, tokens_match};
 
 use crate::state::AppState;
 
-use super::logs::{LogBatch, LogIngest, LogResume};
+use super::logs::LogIngest;
 use super::overlay::{GameStatus, OverlaySnapshot};
-use super::{token_is_valid, RpcRequest, RpcResult};
+use super::{token_is_valid, Cursor, Event, EventPage, LogBatch, LogResume, RpcRequest, RpcResult};
 
 const RETAINED_EVENTS: usize = 512;
 const PAGE_SIZE: usize = 64;
 const MAX_EVENT_BYTES: usize = 512 * 1024;
-
-#[derive(Clone, Deserialize, Serialize)]
-pub(super) struct Event {
-    pub name: String,
-    pub payload: Value,
-}
-
-#[derive(Deserialize, Serialize)]
-pub(super) struct Cursor {
-    epoch: String,
-    sequence: u64,
-}
-
-#[derive(Deserialize, Serialize)]
-pub(super) struct EventPage {
-    pub cursor: Cursor,
-    pub events: Vec<Arc<Event>>,
-    pub reset: bool,
-}
 
 struct Events {
     epoch: String,
@@ -160,12 +140,18 @@ pub(crate) fn setup(
     let port = std::env::var("VRCX_REMOTE_PORT")
         .unwrap_or_else(|_| "8789".into())
         .parse()?;
-    let dist = PathBuf::from(std::env::var_os("VRCX_REMOTE_DIST").unwrap_or_else(|| "dist".into()));
-    if !dist.join("index.html").is_file() {
-        return Err(
-            "build the React frontend and set VRCX_REMOTE_DIST to its output directory".into(),
-        );
-    }
+    let dist = if std::env::var("VRCX_REMOTE_WEB_UI").as_deref() == Ok("0") {
+        None
+    } else {
+        let path =
+            PathBuf::from(std::env::var_os("VRCX_REMOTE_DIST").unwrap_or_else(|| "dist".into()));
+        if !path.join("index.html").is_file() {
+            return Err(
+                "build the React frontend and set VRCX_REMOTE_DIST to its output directory".into(),
+            );
+        }
+        Some(path)
+    };
     let database = tauri::async_runtime::block_on(state.runtime_host().database_upgrade().run())?;
     if !matches!(
         database.status,
@@ -235,11 +221,17 @@ pub(crate) fn setup(
         .route_layer(middleware::from_fn_with_state(server.clone(), authenticate))
         .with_state(server);
     let router = Router::new()
+        .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
         .nest(
             "/remote/v1",
             api.fallback(|| async { StatusCode::NOT_FOUND }),
-        )
-        .fallback_service(ServeDir::new(&dist).fallback(ServeFile::new(dist.join("index.html"))));
+        );
+    let router = match dist {
+        Some(path) => router.fallback_service(
+            ServeDir::new(&path).fallback(ServeFile::new(path.join("index.html"))),
+        ),
+        None => router,
+    };
     let listener =
         tauri::async_runtime::block_on(async { vrcx_0_local_server::bind_listener(port, false) })?;
     let handle = app.handle().clone();

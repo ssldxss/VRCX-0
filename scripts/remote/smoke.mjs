@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const base = process.env.VRCX_REMOTE_URL ?? 'http://127.0.0.1:8789';
 const token = process.env.VRCX_REMOTE_TOKEN;
 assert(token, 'VRCX_REMOTE_TOKEN is required');
+const apiOnly = process.argv.includes('--api-only');
 
 function post(path, body, key = token) {
     return fetch(new URL(`/remote/v1/${path}`, base), {
@@ -19,8 +20,13 @@ function post(path, body, key = token) {
 }
 
 const index = await fetch(base);
-assert(index.ok);
-assert.match(await index.text(), /<title>VRCX-0<\/title>/);
+assert.equal((await fetch(new URL('/healthz', base))).status, 204);
+if (apiOnly) {
+    assert.equal(index.status, 404);
+} else {
+    assert.equal(index.status, 200);
+    assert.match(await index.text(), /<title>VRCX-0<\/title>/);
+}
 assert.equal((await post('events', null, 'wrong')).status, 401);
 assert.equal(
     (await post('rpc', { command: 'app__start_game', args: {} })).status,

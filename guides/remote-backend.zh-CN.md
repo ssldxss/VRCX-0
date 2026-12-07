@@ -15,6 +15,8 @@ docker compose -f deploy/remote/compose.yaml up -d --build --wait
 
 首次启动后，打开 `http://127.0.0.1:8789`，输入访问令牌，再登录 VRChat。`profile` 卷保存账户会话和数据库。Compose 在 Linux 上使用 host 网络，所以站点仍只监听 loopback。网页、Windows 或手机要从其他设备访问时，使用下文的 HTTPS 反向代理。
 
+只使用 Windows 客户端时，可在 `deploy/remote/.env.local` 设置 `VRCX_REMOTE_WEB_UI=0`，然后运行 `docker compose -f deploy/remote/compose.yaml up -d`。此时网页入口返回 404，客户端仍能通过 API 连接和登录，健康检查使用 `/healthz`。也可以构建 `deploy/remote/Dockerfile` 的 `api-runtime` 阶段，镜像只包含 API 运行所需的文件。服务器内部通过隐藏的 Tauri WebView 调用上游命令注册表。
+
 停止和查看容器日志时使用同一个 Compose 文件。
 
 ```bash
@@ -48,16 +50,15 @@ vrcx.example.net {
 
 ## Windows 游戏电脑
 
-安装 `VRCX-0 Remote` Windows x64 包后，运行 `Connect-VRCX0-Remote.cmd`。同一台电脑上的 Docker 服务器可用默认地址。填写和网页相同的访问令牌。启动脚本会使用独立的本机数据目录。运行远程模式前可先退出原版 VRCX-0，以释放原有的单实例锁。
-
-也可从 PowerShell 启动原 Tauri 应用。
+安装 Windows x64 包后，从开始菜单打开 `VRCX-0 Remote`。在应用窗口填写服务器地址和访问令牌。同一台电脑上的 Docker 服务器可用默认地址。如果连接失败，可以在同一窗口修改后重试。应用记住服务器地址，每次启动重新填写令牌。也可以用环境变量设置地址和令牌。
 
 ```powershell
 $env:VRCX_REMOTE_URL = 'https://vrcx.example.net'
 $env:VRCX_REMOTE_TOKEN = '<服务器令牌>'
-New-Item -Force -ItemType Directory "$env:LOCALAPPDATA\VRCX-0-remote"
-.\vrcx-0.exe --data-dir "$env:LOCALAPPDATA\VRCX-0-remote"
+.\vrcx-0.exe
 ```
+
+远程版有独立的本机数据目录和单实例锁。安装包使用 `deploy/remote/tauri.windows.json` 构建，排除了远程 HTTP 服务和服务端日志写入。客户端不会启动本地业务后台。
 
 Windows 保留本机启动游戏、进程检测、VRChat 日志读取和 SteamVR 渲染。只应配置一台负责上传的游戏电脑。日志能关联到服务器当前 VRChat 账号时才上传。补传依赖 VRChat 仍保留源文件。超过两分钟或早于服务器已经发布的日志水位的记录走历史写入，避免覆盖当前房间。请将服务器和游戏电脑的系统时钟同步。浏览器和手机浏览器的分享、收藏、邀请和好友页面继续使用原有命令，依赖桌面文件对话框、系统托盘、安装更新等的操作依平台提供。
 

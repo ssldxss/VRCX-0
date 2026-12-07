@@ -4,22 +4,26 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{Manager, State};
+use tokio::sync::OnceCell;
 
 use super::token_is_valid;
 
+#[derive(Default)]
+pub(crate) struct Session {
+    client: OnceCell<Client>,
+}
+
 #[derive(Clone)]
-pub(crate) struct Client {
+struct Client {
     base: tauri::Url,
     token: String,
     http: reqwest::Client,
 }
 
 impl Client {
-    pub(crate) fn from_env() -> Result<Option<Self>, Box<dyn std::error::Error>> {
-        let Ok(url) = std::env::var("VRCX_REMOTE_URL") else {
-            return Ok(None);
-        };
-        let mut base = tauri::Url::parse(&url)?;
+    fn new(url: &str, token: String) -> Result<Self, String> {
+        let mut base = tauri::Url::parse(url.trim())
+            .map_err(|_| "Enter a complete server URL, including http:// or https://")?;
         let loopback = matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
         if !(base.scheme() == "https" || (base.scheme() == "http" && loopback))
             || !base.username().is_empty()
@@ -28,22 +32,44 @@ impl Client {
             || base.fragment().is_some()
             || base.path() != "/"
         {
-            return Err("VRCX_REMOTE_URL must be an HTTPS origin, or HTTP on loopback".into());
+            return Err("Enter an HTTPS origin, or an HTTP origin on this computer".into());
         }
         base.set_path("/remote/v1/");
-        let token = std::env::var("VRCX_REMOTE_TOKEN")?;
         if !token_is_valid(&token) {
-            return Err("VRCX_REMOTE_TOKEN must have at least 32 base64url characters".into());
+            return Err(
+                "The remote access token must have at least 32 base64url characters".into(),
+            );
         }
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(65))
-            .build()?;
-        Ok(Some(Self { base, token, http }))
+            .build()
+            .map_err(|error| error.to_string())?;
+        Ok(Self { base, token, http })
     }
 
-    pub(super) async fn post(
+    async fn check_connection(&self) -> Result<(), String> {
+        tokio::time::timeout(Duration::from_secs(8), async {
+            let response = self.post("events", &Option::<super::Cursor>::None).await?;
+            let status = response.status();
+            if status == reqwest::StatusCode::UNAUTHORIZED {
+                return Err("Remote backend rejected the access token".into());
+            }
+            if !status.is_success() {
+                return Err(format!("Remote backend returned HTTP {status}"));
+            }
+            response
+                .json::<super::EventPage>()
+                .await
+                .map_err(|_| "The address did not return a VRCX-0 remote response".to_owned())?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| "The remote server did not respond within 8 seconds".to_owned())?
+    }
+
+    async fn post(
         &self,
         path: &str,
         body: &impl serde::Serialize,
@@ -61,18 +87,55 @@ impl Client {
 
 #[tauri::command]
 pub(crate) fn remote__enabled(app: tauri::AppHandle) -> bool {
-    app.try_state::<Client>().is_some()
+    app.try_state::<Session>().is_some()
+}
+
+#[tauri::command]
+pub(crate) async fn remote__connect(
+    app: tauri::AppHandle,
+    session: State<'_, Session>,
+    url: Option<String>,
+    token: Option<String>,
+) -> Result<bool, String> {
+    if session.client.get().is_some() {
+        return Ok(true);
+    }
+    let (url, token) = match (url, token) {
+        (Some(url), Some(token)) => (url, token),
+        (None, None) => match std::env::var("VRCX_REMOTE_URL") {
+            Ok(url) => (url, std::env::var("VRCX_REMOTE_TOKEN").unwrap_or_default()),
+            Err(_) => return Ok(false),
+        },
+        _ => return Err("Both a server URL and access token are required".into()),
+    };
+    session
+        .client
+        .get_or_try_init(|| async {
+            let client = Client::new(&url, token.trim().into())?;
+            client.check_connection().await?;
+            #[cfg(windows)]
+            start_game_companion(&app, client.clone());
+            #[cfg(not(windows))]
+            let _ = app;
+            Ok::<_, String>(client)
+        })
+        .await?;
+    Ok(true)
 }
 
 #[tauri::command]
 pub(crate) async fn remote__request(
-    client: State<'_, Client>,
+    session: State<'_, Session>,
     path: String,
     body: Value,
 ) -> Result<Value, String> {
     if !matches!(path.as_str(), "rpc" | "events") {
         return Err("Unknown remote endpoint".into());
     }
+    let client = session
+        .client
+        .get()
+        .ok_or("Remote server is not connected")?;
     let response = client.post(&path, &body).await?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
@@ -86,10 +149,13 @@ pub(crate) async fn remote__request(
 
 #[tauri::command]
 pub(crate) async fn remote__open_instance(
-    client: State<'_, Client>,
+    session: State<'_, Session>,
     url: String,
 ) -> Result<bool, String> {
-    let _ = client;
+    session
+        .client
+        .get()
+        .ok_or("Remote server is not connected")?;
     let parsed = tauri::Url::parse(&url).map_err(|error| error.to_string())?;
     if parsed.scheme() != "vrchat"
         || parsed.host_str() != Some("launch")
@@ -111,7 +177,7 @@ pub(crate) async fn remote__open_instance(
 }
 
 #[cfg(windows)]
-pub(crate) fn start_game_companion(app: &tauri::AppHandle, client: Client) {
+fn start_game_companion(app: &tauri::AppHandle, client: Client) {
     use std::sync::Arc;
     use vrcx_0_application_game::LogWatcher;
 
@@ -130,7 +196,7 @@ pub(crate) fn start_game_companion(app: &tauri::AppHandle, client: Client) {
         loop {
             match companion_client.post("events", &cursor).await {
                 Ok(response) if response.status().is_success() => {
-                    match response.json::<super::server::EventPage>().await {
+                    match response.json::<super::EventPage>().await {
                         Ok(page) => {
                             cursor = Some(page.cursor);
                             let state = companion_app.state::<crate::state::AppState>();
@@ -195,7 +261,7 @@ pub(crate) fn start_game_companion(app: &tauri::AppHandle, client: Client) {
         loop {
             if let Ok(response) = client.post("log-cursor", &()).await {
                 if response.status().is_success() {
-                    if let Ok(resume) = response.json::<super::logs::LogResume>().await {
+                    if let Ok(resume) = response.json::<super::LogResume>().await {
                         *owner.write().expect("GameLog owner lock") = resume.owner;
                         if !started {
                             watcher.set_date_till("1970-01-01T00:00:00Z");
@@ -245,7 +311,7 @@ impl vrcx_0_application_game::GameLogEventSink for LogForwarder {
             return Ok(());
         }
         drop(expected);
-        let batch = super::logs::LogBatch {
+        let batch = super::LogBatch {
             events: events.to_vec(),
             cursor,
             initial_scan: origin == vrcx_0_application_game::GameLogEventOrigin::InitialScan,

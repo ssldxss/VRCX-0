@@ -1,5 +1,0 @@
-@echo off
-setlocal
-set "VRCX_LAUNCHER_DIR=%~dp0"
-powershell.exe -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; $exe=@((Join-Path $env:VRCX_LAUNCHER_DIR 'vrcx-0.exe'), (Join-Path $env:LOCALAPPDATA 'VRCX-0 Remote\vrcx-0.exe')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1; if (-not $exe) { Add-Type -AssemblyName System.Windows.Forms; $dialog=New-Object System.Windows.Forms.OpenFileDialog; $dialog.Title='Select the installed VRCX-0 Remote application'; $dialog.Filter='VRCX-0 application (vrcx-0.exe)|vrcx-0.exe'; if ($dialog.ShowDialog() -ne 'OK') { exit }; $exe=$dialog.FileName }; $url=Read-Host 'Server URL [http://127.0.0.1:8789]'; if (-not $url) { $url='http://127.0.0.1:8789' }; $env:VRCX_REMOTE_URL=$url.Trim(); $secret=Read-Host 'Remote access token' -AsSecureString; if ($secret.Length -eq 0) { exit }; $env:VRCX_REMOTE_TOKEN=[System.Net.NetworkCredential]::new('', $secret).Password.Trim(); $profile=Join-Path $env:LOCALAPPDATA 'VRCX-0-remote'; New-Item -Force -ItemType Directory -Path $profile | Out-Null; Start-Process -FilePath $exe -ArgumentList ('--data-dir ' + [char]34 + $profile + [char]34)"
-if errorlevel 1 pause

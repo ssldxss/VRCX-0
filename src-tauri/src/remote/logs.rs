@@ -1,28 +1,15 @@
 use chrono::{DateTime, TimeDelta, Utc};
-use serde::{Deserialize, Serialize};
 use vrcx_0_application_game::{
     GameLogEvent, GameLogEventOrigin, GameLogIngestEngine, GameLogScanCursor,
 };
 use vrcx_0_core::game_log_parser::GameLogEventKind;
 use vrcx_0_runtime_host_desktop::DesktopRuntimeHostState;
 
-#[derive(Deserialize, Serialize)]
-pub(super) struct LogBatch {
-    pub events: Vec<GameLogEvent>,
-    pub cursor: GameLogScanCursor,
-    pub initial_scan: bool,
-    pub publish: bool,
-}
+use super::LogBatch;
 
 #[derive(Default)]
 pub(super) struct LogIngest {
     history: Option<(String, GameLogScanCursor, GameLogIngestEngine)>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub(super) struct LogResume {
-    pub owner: String,
-    pub cursor: Option<GameLogScanCursor>,
 }
 
 impl LogIngest {

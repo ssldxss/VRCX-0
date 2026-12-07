@@ -147,7 +147,7 @@ fn toggle_sidebar_mode_from_tray(app: &tauri::AppHandle) {
 }
 
 fn start_background_mode_from_shell(app: tauri::AppHandle) {
-    if app.try_state::<crate::remote::Client>().is_some() {
+    if app.try_state::<crate::remote::Session>().is_some() {
         return;
     }
     tauri::async_runtime::spawn(async move {
@@ -244,13 +244,21 @@ fn install_adaptive_tauri_async_runtime() -> tokio::runtime::Runtime {
 pub fn run() {
     bootstrap::configure_webview2_environment();
 
+    let mut context = tauri::generate_context!();
+    let packaged_remote = crate::remote::is_packaged_client(context.config());
+    let remote_server = !packaged_remote && std::env::args().any(|arg| arg == "--remote-server");
     let Some(_single_instance_guard) =
-        crate::single_instance_gate::try_acquire_or_notify_existing()
+        crate::single_instance_gate::try_acquire_or_notify_existing(&context.config().identifier)
     else {
         return;
     };
 
-    let app_data_dir = match vrcx_0_platform::app_paths::resolve_app_data_dir() {
+    let resolution = if packaged_remote {
+        crate::remote::resolve_client_data_dir()
+    } else {
+        vrcx_0_platform::app_paths::resolve_app_data_dir()
+    };
+    let app_data_dir = match resolution {
         Ok(resolution) => {
             bootstrap::init_error_logging(Some(resolution.current_dir.clone()));
             resolution
@@ -266,8 +274,7 @@ pub fn run() {
     bootstrap::linux_rendering::apply_webkit_workaround();
 
     let setup_app_data_dir = app_data_dir.clone();
-    let mut context = tauri::generate_context!();
-    if std::env::args().any(|arg| arg == "--remote-server") {
+    if remote_server {
         context.config_mut().app.tray_icon = None;
     }
     let commands = bindings_export::builder().invoke_handler();
@@ -423,7 +430,9 @@ pub fn run() {
             }
             _ => {}
         })
-        .setup(move |app| bootstrap::setup_app_with_data_dir(app, setup_app_data_dir.clone()))
+        .setup(move |app| {
+            bootstrap::setup_app_with_data_dir(app, setup_app_data_dir.clone(), remote_server)
+        })
         .on_menu_event(|app, event| match event.id().0.as_str() {
             "tray-open" => {
                 restore_or_ensure_main_window(app, "failed to open main window from tray menu");
@@ -509,7 +518,7 @@ pub fn run() {
             } else if invoke
                 .message
                 .webview_ref()
-                .try_state::<crate::remote::Client>()
+                .try_state::<crate::remote::Session>()
                 .is_some()
                 && !crate::remote::is_local_client_command(invoke.message.command())
             {

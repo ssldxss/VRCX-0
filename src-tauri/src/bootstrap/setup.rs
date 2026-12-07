@@ -302,17 +302,26 @@ fn show_blocking_dialog(app: &tauri::App, kind: MessageDialogKind, message: &str
 pub fn setup_app_with_data_dir(
     app: &mut tauri::App,
     app_data_dir: vrcx_0_platform::app_paths::AppDataDirResolution,
+    remote_server: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let updater_port = Arc::new(TauriUpdaterPort::new(app.handle().clone()));
     let app_state = initialize_app_state(app, app_data_dir, updater_port);
-    if std::env::args().any(|arg| arg == "--remote-server") {
+    #[cfg(not(feature = "remote-client-only"))]
+    if remote_server {
         #[cfg(unix)]
         exit_on_terminate_signal(app.handle());
         return crate::remote::setup_server(app, app_state);
     }
-    let remote = crate::remote::Client::from_env()?;
-    if let Some(remote) = remote {
-        app.manage(remote);
+    #[cfg(feature = "remote-client-only")]
+    let _ = remote_server;
+    let remote_client = crate::remote::is_packaged_client(app.config())
+        || std::env::var_os("VRCX_REMOTE_URL").is_some();
+    if remote_client {
+        app.manage(crate::remote::Session::default());
+        app_state.runtime_host().set_runtime_event_sink(
+            super::adapters::TauriRuntimeEventSink::new(app.handle().clone()),
+        );
+        app_state.runtime_host().disable_local_game_services();
     }
     let language = app_language(&app_state);
     app.manage(app_state);
@@ -361,25 +370,14 @@ pub fn setup_app_with_data_dir(
     crate::macos_menu::configure_macos_app_menu(app.handle(), &language)?;
     #[cfg(not(target_os = "macos"))]
     let _ = language;
-    sync_autostart_from_db(app, &state);
-    apply_autostart_window_state_if_needed(app, &state);
-    if let Some(client) = app.try_state::<crate::remote::Client>() {
-        state
-            .runtime_host()
-            .set_runtime_event_sink(super::adapters::TauriRuntimeEventSink::new(
-                app.handle().clone(),
-            ));
-        state.runtime_host().disable_local_game_services();
-        #[cfg(windows)]
-        crate::remote::start_game_companion(app.handle(), (*client).clone());
-        #[cfg(not(windows))]
-        let _ = client;
-    } else {
+    if !remote_client {
+        sync_autostart_from_db(app, &state);
+        apply_autostart_window_state_if_needed(app, &state);
         start_host_services(app.handle(), &state);
         observe_tray_realtime_phase(app.handle(), &state);
         start_mcp_server_if_enabled(app.handle());
+        wire_deep_links(app.handle());
     }
-    wire_deep_links(app.handle());
     #[cfg(unix)]
     exit_on_terminate_signal(app.handle());
     state.runtime_host().record_sync(
