@@ -1,12 +1,13 @@
 #![allow(non_snake_case)]
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{Manager, State};
 use tokio::sync::OnceCell;
 
-use super::token_is_valid;
+use super::{privacy_scope::RemotePrivacyScope, token_is_valid};
 
 #[derive(serde::Serialize)]
 #[serde(tag = "code", content = "message", rename_all = "camelCase")]
@@ -24,6 +25,7 @@ impl From<String> for ConnectionError {
 #[derive(Default)]
 pub(crate) struct Session {
     client: OnceCell<Client>,
+    privacy_scope: Mutex<RemotePrivacyScope>,
 }
 
 #[derive(Clone)]
@@ -195,6 +197,7 @@ pub(crate) async fn remote__forget_connection(
 
 #[tauri::command]
 pub(crate) async fn remote__request(
+    app: tauri::AppHandle,
     session: State<'_, Session>,
     path: String,
     body: Value,
@@ -206,15 +209,37 @@ pub(crate) async fn remote__request(
         .client
         .get()
         .ok_or_else(|| ConnectionError::Failed("Remote server is not connected".into()))?;
+    let events = path == "events";
+    let auth_snapshot = body["command"] == "app__backend_runtime_combined_snapshot_get";
+    let requested_epoch = (events || auth_snapshot).then(|| {
+        session
+            .privacy_scope
+            .lock()
+            .expect("remote privacy scope")
+            .epoch()
+            .to_owned()
+    });
     let response = client.post(&path, &body).await?;
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED {
         return Err(ConnectionError::Unauthorized);
     }
-    response
-        .json()
-        .await
-        .map_err(|error| ConnectionError::Failed(format!("Remote backend HTTP {status}: {error}")))
+    let result: Value = response.json().await.map_err(|error| {
+        ConnectionError::Failed(format!("Remote backend HTTP {status}: {error}"))
+    })?;
+    if let Some(epoch) = requested_epoch {
+        let mut scope = session.privacy_scope.lock().expect("remote privacy scope");
+        if scope.epoch() == epoch {
+            let state = app.state::<crate::state::AppState>();
+            let local_lock = state.runtime_host().privacy_lock();
+            if events {
+                scope.observe_events(&result, &local_lock);
+            } else {
+                scope.project(&result["ok"]["authenticatedSession"], &local_lock);
+            }
+        }
+    }
+    Ok(result)
 }
 
 #[tauri::command]

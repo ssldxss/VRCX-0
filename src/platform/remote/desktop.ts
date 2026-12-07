@@ -44,7 +44,9 @@ const desktop: RemoteFrontendPlatform = {
     kind: 'desktop',
     capabilities: () => local('app__get_host_capabilities'),
     local,
-    acceptsRemoteEvent: (event) => event.name !== 'updateIsGameRunning',
+    acceptsRemoteEvent: (event) =>
+        event.name !== 'updateIsGameRunning' &&
+        event.name !== 'privacyLockState',
     forgetConnection: () => invoke('remote__forget_connection'),
     upload(kind, path) {
         if (typeof path !== 'string')

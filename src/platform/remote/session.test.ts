@@ -120,3 +120,35 @@ it('keeps the original VRChat config, cache, registry and log calls on Windows',
         expect(invoke).toHaveBeenCalledWith(command, args);
     }
 });
+
+it('ignores server privacy lock events on Windows while still delivering shared events', async () => {
+    const sessionEvent = {
+        name: 'authenticatedSessionProjection',
+        payload: { revision: 2, session: null }
+    };
+    invoke.mockImplementation(async (command, args) => {
+        if (command !== 'remote__request') return true;
+        if (args.body === null) {
+            return { cursor: { epoch: 'server', sequence: 0 }, events: [] };
+        }
+        if (args.body.sequence === 0) {
+            return {
+                cursor: { epoch: 'server', sequence: 2 },
+                events: [
+                    {
+                        name: 'privacyLockState',
+                        payload: { revision: 100, userId: 'usr_other' }
+                    },
+                    sessionEvent
+                ]
+            };
+        }
+        return new Promise(() => {});
+    });
+    const { initializeDesktopFrontend } = await import('./desktop');
+    const { startRemoteEvents } = await import('./session');
+    await initializeDesktopFrontend(document.createElement('div'));
+    const dispatch = vi.fn();
+    startRemoteEvents(dispatch);
+    await waitFor(() => expect(dispatch.mock.calls).toEqual([[sessionEvent]]));
+});

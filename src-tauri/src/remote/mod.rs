@@ -6,6 +6,7 @@ mod imports;
 #[cfg(not(feature = "remote-client-only"))]
 mod logs;
 mod overlay;
+mod privacy_scope;
 #[cfg(not(feature = "remote-client-only"))]
 mod server;
 
