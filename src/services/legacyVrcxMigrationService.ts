@@ -1,6 +1,12 @@
+import { invokeRemote, isRemoteDesktop } from '@/platform/remote/session';
 import { commands } from '@/platform/tauri/bindings';
-import type { LegacyVrcxMigrationStatus } from '@/platform/tauri/bindings';
+import type {
+    LegacyVrcxMigrationStatus,
+    ProfileRestoreValidationOutcome
+} from '@/platform/tauri/bindings';
+import { profileRestoreFailureKey } from '@/services/profileBackupI18n';
 import type { AppToastOptions } from '@/services/toastService';
+import { useProfileBackupStore } from '@/state/profileBackupStore';
 
 type ConfirmResult = {
     ok?: boolean;
@@ -104,7 +110,9 @@ export async function promptLegacyVrcxForceMigration({
             `${LEGACY_MIGRATION_I18N_PREFIX}.legacy_migration_confirm_title`
         ),
         description: t(
-            `${LEGACY_MIGRATION_I18N_PREFIX}.legacy_migration_confirm_description`,
+            isRemoteDesktop()
+                ? `${LEGACY_MIGRATION_I18N_PREFIX}.legacy_migration_remote_description`
+                : `${LEGACY_MIGRATION_I18N_PREFIX}.legacy_migration_confirm_description`,
             {
                 path: status.dbPath || '%APPDATA%\\VRCX'
             }
@@ -124,6 +132,40 @@ export async function promptLegacyVrcxForceMigration({
             alert,
             t
         });
+        if (isRemoteDesktop()) {
+            if (
+                !allowRunningLegacyVrcx &&
+                (await commands.appIsLegacyVrcxRunning())
+            ) {
+                return;
+            }
+            const store = useProfileBackupStore.getState();
+            store.beginRestoreValidation();
+            try {
+                const outcome =
+                    await invokeRemote<ProfileRestoreValidationOutcome>(
+                        'remote__stage_legacy_database',
+                        { allowRunningLegacyVrcx }
+                    );
+                if (outcome.validation) {
+                    store.showRestoreConfirmation(outcome.validation);
+                } else {
+                    store.closeRestoreFlow();
+                    await showLegacyMigrationFailure(
+                        { alert, t },
+                        t(
+                            outcome.failure
+                                ? profileRestoreFailureKey(outcome.failure.code)
+                                : 'profile_backup.error.unknown'
+                        )
+                    );
+                }
+            } catch (error) {
+                store.closeRestoreFlow();
+                throw error;
+            }
+            return;
+        }
         const willRestart = await commands.appRequestLegacyVrcxForceMigration(
             allowRunningLegacyVrcx
         );

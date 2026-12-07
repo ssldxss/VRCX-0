@@ -9,6 +9,7 @@ import type {
 } from '../tauri/bindings';
 import { connectionForm } from './connectionForm';
 import {
+    commandResponse,
     connectRemoteFrontend,
     type RemoteFrontendPlatform,
     uploadRemoteImport
@@ -34,6 +35,9 @@ const desktop: RemoteFrontendPlatform = {
         command: string,
         args?: unknown
     ) {
+        if (command === 'remote__stage_legacy_database') {
+            return commandResponse(await local(command, args));
+        }
         if (command === 'app__game_log_import_select_files') {
             const paths = await invoke<string[]>(
                 'remote__select_game_log_files'

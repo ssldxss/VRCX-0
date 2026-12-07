@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -9,12 +9,18 @@ use serde::Deserialize;
 use serde_json::Value;
 use tempfile::TempDir;
 use tokio::io::AsyncWriteExt;
+use vrcx_0_application::profile::{run_database_upgrade, DatabaseUpgradeRunStatus};
 use vrcx_0_application_game::GameLogImportConsent;
 use vrcx_0_local_server::generate_token;
+use vrcx_0_outbound_adapters::LocalDatabaseUpgradeStore;
+use vrcx_0_persistence::legacy_vrcx::{
+    read_legacy_database_version, validate_legacy_source, LegacyVrcxSource,
+};
 use vrcx_0_persistence::profile_backup::{
     create_backup_archive, read_profile_database_version, ProfileBackupKind,
     ProfileBackupManifestMetadata, ProfileRestoreFailureCode, ProfileRestoreValidationOutcome,
 };
+use vrcx_0_persistence::DatabaseService;
 
 use crate::state::AppState;
 
@@ -80,7 +86,7 @@ impl ImportStaging {
                     .extension()
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("sqlite3"))
                 {
-                    let Ok(db_version) = read_profile_database_version(&source) else {
+                    let Some(db_version) = import_database_version(&source)? else {
                         return Ok(ProfileRestoreValidationOutcome::rejected(
                             ProfileRestoreFailureCode::NotProfileDatabase,
                             None,
@@ -102,9 +108,18 @@ impl ImportStaging {
                     source = archive;
                 }
                 runtime.register_target_grant(&source);
-                runtime
+                let mut outcome = runtime
                     .validate_restore(source.to_string_lossy().into_owned())
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| error.to_string())?;
+                if let Some(validation) = outcome.validation.as_mut() {
+                    validation.source_file_name = file
+                        .path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned();
+                }
+                Ok::<_, String>(outcome)
             })
             .await
             .map_err(|error| error.to_string())??;
@@ -181,6 +196,39 @@ impl ImportStaging {
         }
         serde_json::to_value(results).map_err(|error| error.to_string())
     }
+}
+
+fn import_database_version(source: &Path) -> Result<Option<i64>, String> {
+    if let Ok(version) = read_profile_database_version(source) {
+        return Ok(Some(version));
+    }
+    let Ok(version) = read_legacy_database_version(source) else {
+        return Ok(None);
+    };
+    validate_legacy_source(&LegacyVrcxSource {
+        db_path: source.to_owned(),
+        config_path: None,
+        version,
+    })?;
+    // The file is an isolated upload. Convert it before handing it to the
+    // regular profile restore flow, which stages the database until confirmation.
+    let database = Arc::new(DatabaseService::new(source).map_err(|error| error.to_string())?);
+    let upgrade = LocalDatabaseUpgradeStore::new(Arc::clone(&database));
+    let result = run_database_upgrade(&upgrade);
+    if !matches!(
+        result.status,
+        DatabaseUpgradeRunStatus::Current | DatabaseUpgradeRunStatus::Upgraded
+    ) {
+        return Err(result
+            .error
+            .unwrap_or_else(|| "Legacy VRCX database migration failed".into()));
+    }
+    database
+        .checkpoint_wal()
+        .map_err(|error| error.to_string())?;
+    read_profile_database_version(source)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
 struct StagedFile {

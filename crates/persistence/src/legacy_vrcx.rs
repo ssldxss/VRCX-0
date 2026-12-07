@@ -196,7 +196,7 @@ fn legacy_database_location(config_path: &Path) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn read_legacy_database_version(db_path: &Path) -> Result<i64, String> {
+pub fn read_legacy_database_version(db_path: &Path) -> Result<i64, String> {
     let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("Failed to open legacy VRCX database: {e}"))?;
 

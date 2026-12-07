@@ -3943,6 +3943,7 @@
                         "legacy_migration_description": "Replace the current VRCX-0 configuration and database with data from the fixed VRCX data folder.",
                         "legacy_migration_confirm_title": "Replace VRCX-0 data with VRCX data?",
                         "legacy_migration_confirm_description": "This deletes the current VRCX-0 settings and local database and replaces them with the data from:\n{path}\n\nVRCX-0 will restart to finish the migration. The original VRCX data will not be modified.",
+                        "legacy_migration_remote_description": "Upload a snapshot of the original VRCX database at:\n{path}\n\nThe server will validate it and ask you to confirm replacing its database.",
                         "legacy_migration_confirm": "Migrate and Restart",
                         "legacy_migration_not_available": "No supported VRCX database was found.",
                         "legacy_migration_restart_manually": "Migration is ready. Restart VRCX-0 to complete it.",

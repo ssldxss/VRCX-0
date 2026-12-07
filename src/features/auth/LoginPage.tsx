@@ -72,6 +72,9 @@ export function LoginPage() {
                             disabled={utilities.disabled}
                             isValidatingRestore={utilities.isValidatingRestore}
                             onOpenProxyDialog={utilities.onOpenProxyDialog}
+                            onMigrateLegacyVrcxData={
+                                utilities.onMigrateLegacyVrcxData
+                            }
                             onRestoreProfileBackup={
                                 utilities.onRestoreProfileBackup
                             }

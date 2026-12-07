@@ -69,6 +69,7 @@ app__get_favorite_screenshots
 app__get_file_base64
 app__get_host_capabilities
 app__get_last_screenshot
+app__get_legacy_vrcx_force_migration_status
 app__get_screenshot_folder_images
 app__get_screenshot_folder_tree
 app__get_screenshot_library_status
@@ -95,6 +96,7 @@ app__heart_rate_status_get
 app__host_tts_speak
 app__host_tts_voices
 app__is_game_running
+app__is_legacy_vrcx_running
 app__language_changed
 app__list_system_fonts
 app__local_test_avatar_delete

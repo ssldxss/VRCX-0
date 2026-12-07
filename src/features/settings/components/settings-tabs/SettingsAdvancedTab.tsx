@@ -2,7 +2,7 @@ import { FolderOpenIcon, MoreHorizontalIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
-import { isRemoteFrontend } from '@/platform/remote/session';
+import { isRemoteBrowser, isRemoteFrontend } from '@/platform/remote/session';
 import { formatDataDirMigrationBytes } from '@/services/dataDirMigrationI18n';
 import { selectProfileBackupToRestore } from '@/services/profileRestoreSelectionService';
 import { normalizeAvatarAutoCleanupPreference } from '@/shared/constants/settings';
@@ -391,7 +391,7 @@ export function SettingsAdvancedTabContent({
                     'view.settings.advanced.advanced_ui.import_recovery.header'
                 )}
             >
-                {!isRemoteFrontend() ? (
+                {!isRemoteBrowser() ? (
                     <Field
                         settingId="advanced.import-recovery.import-from-vrcx"
                         label={t(

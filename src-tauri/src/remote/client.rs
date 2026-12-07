@@ -180,6 +180,57 @@ pub(crate) async fn remote__upload_file(
         .runtime_host()
         .ensure_host_read_allowed(&path)
         .map_err(|error| error.to_string())?;
+    upload_file(client, &kind, &path).await
+}
+
+#[tauri::command]
+pub(crate) async fn remote__stage_legacy_database(
+    session: State<'_, Session>,
+    allow_running_legacy_vrcx: bool,
+) -> Result<Value, String> {
+    use vrcx_0_contracts::LegacyMigrationPaths;
+    use vrcx_0_host_desktop::process_status::detect_legacy_vrcx_running;
+    use vrcx_0_persistence::legacy_migration::{
+        consume_pending_legacy_migration, prepare_legacy_migration,
+    };
+    use vrcx_0_persistence::legacy_vrcx::discover_supported_legacy_source;
+
+    let client = session
+        .client
+        .get()
+        .ok_or("Remote server is not connected")?;
+    let (directory, paths) = tokio::task::spawn_blocking(move || {
+        if !allow_running_legacy_vrcx && detect_legacy_vrcx_running() {
+            return Err(
+                "VRCX is still running. Close it before retrying the migration.".to_owned(),
+            );
+        }
+        let discovery = discover_supported_legacy_source();
+        let mut source = discovery.importable_source.ok_or_else(|| {
+            discovery
+                .status
+                .reason
+                .unwrap_or_else(|| "Legacy VRCX database not found".into())
+        })?;
+        let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+        let paths = LegacyMigrationPaths::from_app_data(directory.path().to_owned());
+        // Only the database travels to the server. The original VRCX JSON and paths
+        // belong to the game computer.
+        source.config_path = None;
+        prepare_legacy_migration(&paths, &source, |_| {}).map_err(|error| error.to_string())?;
+        consume_pending_legacy_migration(&paths).map_err(|error| error.to_string())?;
+        Ok::<_, String>((directory, paths))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    let path = directory.path().join("VRCX.sqlite3");
+    tokio::fs::rename(paths.db_file, &path)
+        .await
+        .map_err(|error| error.to_string())?;
+    upload_file(client, "profile", &path).await
+}
+
+async fn upload_file(client: &Client, kind: &str, path: &std::path::Path) -> Result<Value, String> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())

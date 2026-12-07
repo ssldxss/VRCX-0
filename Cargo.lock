@@ -9690,6 +9690,7 @@ dependencies = [
  "vrcx-0-local-server",
  "vrcx-0-logger-protocol",
  "vrcx-0-mcp",
+ "vrcx-0-outbound-adapters",
  "vrcx-0-persistence",
  "vrcx-0-platform",
  "vrcx-0-runtime-host-desktop",

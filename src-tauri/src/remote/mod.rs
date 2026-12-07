@@ -40,6 +40,7 @@ pub(crate) fn handle_client(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         client::remote__request,
         client::remote__select_game_log_files,
         client::remote__upload_file,
+        client::remote__stage_legacy_database,
         client::remote__open_instance
     ];
     handler(invoke)
