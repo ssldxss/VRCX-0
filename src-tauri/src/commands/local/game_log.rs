@@ -153,6 +153,23 @@ pub async fn app__game_log_import_select_files(
     state: State<'_, AppState>,
     app_handle: AppHandle,
 ) -> Result<Vec<GameLogImportFile>, AppError> {
+    let paths = select_game_log_paths(&app_handle).await?;
+    let runtime_host = state.runtime_host();
+    for path in &paths {
+        runtime_host.register_host_file_access(path);
+    }
+    let game_running = runtime_host.is_game_running();
+    let local_data = runtime_host.local_data().clone();
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    run_blocking("game log import inspect", move || {
+        local_data.game_log_import_inspect(paths, game_running)
+    })
+    .await
+}
+
+pub(crate) async fn select_game_log_paths(app_handle: &AppHandle) -> Result<Vec<String>, AppError> {
     use tauri_plugin_dialog::DialogExt;
 
     require_host_capability_supported(HostCapability::GameLogWatcher)?;
@@ -167,23 +184,13 @@ pub async fn app__game_log_import_select_files(
     let Some(selected) = crate::commands::host::dialog::pick_files(builder).await else {
         return Ok(Vec::new());
     };
-    let paths: Vec<String> = selected
+    Ok(selected
         .into_iter()
         .map(|file_path| match file_path {
             tauri_plugin_dialog::FilePath::Path(path) => path.to_string_lossy().into_owned(),
             other => other.to_string(),
         })
-        .collect();
-    let runtime_host = state.runtime_host();
-    for path in &paths {
-        runtime_host.register_host_file_access(path);
-    }
-    let game_running = runtime_host.is_game_running();
-    let local_data = runtime_host.local_data().clone();
-    run_blocking("game log import inspect", move || {
-        local_data.game_log_import_inspect(paths, game_running)
-    })
-    .await
+        .collect())
 }
 
 #[tauri::command]

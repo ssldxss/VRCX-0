@@ -58,3 +58,36 @@ it('prompts for a server and lets the Windows user retry a rejected connection',
     expect(isRemoteFrontend()).toBe(true);
     expect(root.children).toHaveLength(0);
 });
+
+it('writes Windows VR display settings to the local host and keeps shared rules on the server', async () => {
+    invoke.mockImplementation(async (command, args) => {
+        if (command === 'remote__enabled' || command === 'remote__connect') {
+            return true;
+        }
+        if (command === 'remote__request' && args.path === 'events') {
+            return {
+                cursor: { epoch: 'test-server', sequence: 1 },
+                events: []
+            };
+        }
+        return command === 'remote__request' ? { ok: null } : null;
+    });
+    const { initializeRemoteFrontend, invokeRemote } =
+        await import('./session');
+    const root = document.body.appendChild(document.createElement('div'));
+    await initializeRemoteFrontend(root);
+    const wrist = { key: 'wristOverlaySize', value: 'large' };
+    const webhook = { key: 'webhookSettings', value: 'shared' };
+    await invokeRemote('app__config_set_values', { entries: [wrist, webhook] });
+
+    expect(invoke).toHaveBeenCalledWith('app__config_set_values', {
+        entries: [wrist]
+    });
+    expect(invoke).toHaveBeenCalledWith('remote__request', {
+        path: 'rpc',
+        body: {
+            command: 'app__config_set_values',
+            args: { entries: [webhook] }
+        }
+    });
+});

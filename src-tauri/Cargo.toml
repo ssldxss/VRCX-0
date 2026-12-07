@@ -14,7 +14,10 @@ required-features = ["bindings-export"]
 [dependencies]
 axum = "0.8"
 getrandom = "0.4"
-reqwest = { workspace = true, features = ["json"] }
+reqwest = { workspace = true, features = ["json", "stream"] }
+futures-util = "0.3"
+tempfile = "3"
+tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.6", features = ["fs"] }
 vrcx-0-local-server = { path = "../crates/local-server" }
 async-trait = { workspace = true }
@@ -52,6 +55,7 @@ tauri-plugin-updater = { version = "2", default-features = false, features = ["r
 sha2.workspace = true
 vrcx-0-core = { path = "../crates/core" }
 vrcx-0-platform = { path = "../crates/platform" }
+vrcx-0-persistence = { path = "../crates/persistence" }
 vrcx-0-host-desktop = { path = "../crates/host-desktop" }
 vrcx-0-i18n = { path = "../crates/i18n" }
 vrcx-0-application = { path = "../crates/application" }

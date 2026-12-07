@@ -1,0 +1,228 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use futures_util::StreamExt;
+use serde::Deserialize;
+use serde_json::Value;
+use tempfile::TempDir;
+use tokio::io::AsyncWriteExt;
+use vrcx_0_application_game::GameLogImportConsent;
+use vrcx_0_local_server::generate_token;
+use vrcx_0_persistence::profile_backup::{
+    create_backup_archive, read_profile_database_version, ProfileBackupKind,
+    ProfileBackupManifestMetadata, ProfileRestoreFailureCode, ProfileRestoreValidationOutcome,
+};
+
+use crate::state::AppState;
+
+const LOG_LIMIT: usize = 64 * 1024 * 1024;
+const PROFILE_LIMIT: usize = 512 * 1024 * 1024;
+const STAGING_TTL: Duration = Duration::from_secs(30 * 60);
+
+pub(super) struct ImportStaging {
+    logs: Mutex<HashMap<String, Arc<StagedFile>>>,
+    uploads: tokio::sync::Semaphore,
+}
+
+impl ImportStaging {
+    pub fn new() -> Self {
+        Self {
+            logs: Mutex::default(),
+            uploads: tokio::sync::Semaphore::new(2),
+        }
+    }
+
+    pub fn expire(&self) {
+        self.logs
+            .lock()
+            .expect("log upload staging lock")
+            .retain(|_, file| file.created_at.elapsed() < STAGING_TTL);
+    }
+
+    pub async fn upload(
+        &self,
+        state: &AppState,
+        kind: &str,
+        name: &str,
+        body: Body,
+    ) -> Result<Value, String> {
+        let (extensions, limit): (&[&str], _) = match kind {
+            "log" => (&["txt"], LOG_LIMIT),
+            "profile" => (&["vrcx0backup", "sqlite3"], PROFILE_LIMIT),
+            _ => return Err("Unknown import type".into()),
+        };
+        let valid_name = !name.is_empty()
+            && name.len() <= 240
+            && !name.contains(['/', '\\', ':'])
+            && !name.chars().any(char::is_control)
+            && name.rsplit_once('.').is_some_and(|(_, ext)| {
+                extensions
+                    .iter()
+                    .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+            });
+        if !valid_name {
+            return Err(format!("Choose a .{} file", extensions.join(" or .")));
+        }
+        let _permit = self
+            .uploads
+            .try_acquire()
+            .map_err(|_| "Another file is uploading")?;
+        let file = stage_file(name, body, limit).await?;
+        let host = state.runtime_host();
+        if kind == "profile" {
+            let runtime = host.profile_backup().clone();
+            let result = tokio::task::spawn_blocking(move || {
+                let mut source = file.path.clone();
+                if source
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("sqlite3"))
+                {
+                    let Ok(db_version) = read_profile_database_version(&source) else {
+                        return Ok(ProfileRestoreValidationOutcome::rejected(
+                            ProfileRestoreFailureCode::NotProfileDatabase,
+                            None,
+                        ));
+                    };
+                    let archive = source.with_extension("sqlite3.vrcx0backup");
+                    create_backup_archive(
+                        &source,
+                        &archive,
+                        ProfileBackupManifestMetadata {
+                            app_version: env!("CARGO_PKG_VERSION").into(),
+                            db_version,
+                            created_at: chrono::Utc::now().to_rfc3339(),
+                            platform: std::env::consts::OS.into(),
+                            kind: ProfileBackupKind::Manual,
+                        },
+                    )
+                    .map_err(|error| error.to_string())?;
+                    source = archive;
+                }
+                runtime.register_target_grant(&source);
+                runtime
+                    .validate_restore(source.to_string_lossy().into_owned())
+                    .map_err(|error| error.to_string())
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            return serde_json::to_value(result).map_err(|error| error.to_string());
+        }
+
+        if host.active_owner_id().is_none() {
+            return Err("Sign in to VRChat before importing game logs".into());
+        }
+        let data = host.local_data().clone();
+        let path = file.path_string();
+        let mut inspected =
+            tokio::task::spawn_blocking(move || data.game_log_import_inspect(vec![path], false))
+                .await
+                .map_err(|error| error.to_string())?
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .next()
+                .ok_or("Could not inspect the game log")?;
+        let id = generate_token().map_err(|error| error.to_string())?;
+        {
+            let mut logs = self.logs.lock().expect("log upload staging lock");
+            let total: usize = logs.values().map(|file| file.bytes).sum();
+            if logs.len() >= 32 || total + file.bytes > 256 * 1024 * 1024 {
+                return Err("Too many staged game logs. Try selecting fewer files.".into());
+            }
+            logs.insert(id.clone(), Arc::new(file));
+        }
+        inspected.path = id;
+        serde_json::to_value(inspected).map_err(|error| error.to_string())
+    }
+
+    pub async fn import_logs(&self, state: &AppState, args: Value) -> Result<Value, String> {
+        #[derive(Deserialize)]
+        struct Selection {
+            paths: Vec<String>,
+            consent: GameLogImportConsent,
+        }
+        let selection: Selection =
+            serde_json::from_value(args).map_err(|error| error.to_string())?;
+        if selection.paths.is_empty() || selection.paths.len() > 32 {
+            return Err("Select between one and 32 game logs".into());
+        }
+        let files = {
+            let logs = self.logs.lock().expect("log upload staging lock");
+            selection
+                .paths
+                .iter()
+                .map(|id| {
+                    logs.get(id)
+                        .filter(|file| file.created_at.elapsed() < STAGING_TTL)
+                        .cloned()
+                        .ok_or("File selection expired. Select the logs again.")
+                })
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let host = state.runtime_host();
+        if host.active_owner_id().is_none() {
+            return Err("Sign in to VRChat before importing game logs".into());
+        }
+        let data = host.local_data().clone();
+        let paths = files.iter().map(|file| file.path_string()).collect();
+        let mut results = tokio::task::spawn_blocking(move || {
+            let _keep_alive = files;
+            data.game_log_import(paths, selection.consent, false)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+        let mut logs = self.logs.lock().expect("log upload staging lock");
+        for (result, id) in results.iter_mut().zip(selection.paths) {
+            logs.remove(&id);
+            result.path = id;
+        }
+        serde_json::to_value(results).map_err(|error| error.to_string())
+    }
+}
+
+struct StagedFile {
+    _directory: TempDir,
+    path: PathBuf,
+    bytes: usize,
+    created_at: Instant,
+}
+
+impl StagedFile {
+    fn path_string(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+}
+
+async fn stage_file(name: &str, body: Body, limit: usize) -> Result<StagedFile, String> {
+    let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let path = directory.path().join(name);
+    let mut output = tokio::fs::File::create(&path)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut stream = body.into_data_stream();
+    let mut bytes = 0;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| error.to_string())?;
+        bytes += chunk.len();
+        if bytes > limit {
+            return Err(format!("The upload exceeds {} MiB", limit / 1024 / 1024));
+        }
+        output
+            .write_all(&chunk)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    output.flush().await.map_err(|error| error.to_string())?;
+    if bytes == 0 {
+        return Err("The selected file is empty".into());
+    }
+    Ok(StagedFile {
+        _directory: directory,
+        path,
+        bytes,
+        created_at: Instant::now(),
+    })
+}

@@ -148,6 +148,72 @@ pub(crate) async fn remote__request(
 }
 
 #[tauri::command]
+pub(crate) async fn remote__select_game_log_files(
+    app: tauri::AppHandle,
+) -> Result<Vec<String>, String> {
+    let paths = crate::commands::local::game_log::select_game_log_paths(&app)
+        .await
+        .map_err(|error| error.to_string())?;
+    let state = app.state::<crate::state::AppState>();
+    for path in &paths {
+        state.runtime_host().register_host_file_access(path);
+    }
+    Ok(paths)
+}
+
+#[tauri::command]
+pub(crate) async fn remote__upload_file(
+    app: tauri::AppHandle,
+    session: State<'_, Session>,
+    kind: String,
+    path: String,
+) -> Result<Value, String> {
+    let client = session
+        .client
+        .get()
+        .ok_or("Remote server is not connected")?;
+    if !matches!(kind.as_str(), "log" | "profile") {
+        return Err("Unknown import type".into());
+    }
+    let path = std::path::PathBuf::from(path);
+    app.state::<crate::state::AppState>()
+        .runtime_host()
+        .ensure_host_read_allowed(&path)
+        .map_err(|error| error.to_string())?;
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("Invalid file name")?;
+    let mut endpoint = client
+        .base
+        .join(&format!("import/{kind}"))
+        .map_err(|error| error.to_string())?;
+    endpoint.query_pairs_mut().append_pair("name", name);
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .http
+        .post(endpoint)
+        .bearer_auth(&client.token)
+        .timeout(Duration::from_secs(300))
+        .body(reqwest::Body::wrap_stream(
+            tokio_util::io::ReaderStream::new(file),
+        ))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    let status = response.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err("Remote backend rejected the access token".into());
+    }
+    response
+        .json()
+        .await
+        .map_err(|error| format!("Remote backend HTTP {status}: {error}"))
+}
+
+#[tauri::command]
 pub(crate) async fn remote__open_instance(
     session: State<'_, Session>,
     url: String,

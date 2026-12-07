@@ -4,10 +4,19 @@ import { createUnavailableHostCapabilities } from '@/state/runtimeStore';
 
 import localCommands from '../../../src-tauri/src/remote/client-commands.txt?raw';
 import type {
+    ConfigReadEntry,
+    ConfigWriteEntry,
+    GameLogImportFile,
     InstanceLaunchInput,
     InstanceLaunchOutcome,
     StartupBootstrapSnapshot
 } from '../tauri/bindings';
+import {
+    deviceConfigKey,
+    isDeviceConfig,
+    isDeviceStorage,
+    mergeDeviceConfig
+} from './localSettings';
 import {
     connectRemoteTransport,
     RemoteHistoryExpired,
@@ -17,6 +26,7 @@ import {
 
 const TOKEN_KEY = 'vrcx-remote-token';
 const SERVER_URL_KEY = 'vrcx-remote-server-url';
+const DEVICE_CONFIG_KEY = 'vrcx-remote-device-config';
 const REMOTE_PREFIX = '/remote/v1/';
 const desktopCommands = new Set(localCommands.trim().split('\n'));
 
@@ -43,6 +53,51 @@ export function isRemoteFrontend(): boolean {
 
 export function isRemoteBrowser(): boolean {
     return isRemoteFrontend() && !native;
+}
+
+export async function uploadRemoteImport<T>(
+    kind: 'log' | 'profile',
+    file: File | string
+): Promise<T> {
+    if (typeof file === 'string') {
+        return commandResponse(
+            await invoke('remote__upload_file', { kind, path: file })
+        );
+    }
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    if (!token) {
+        throw new RemoteUnauthenticated('Access token required');
+    }
+    const query = new URLSearchParams({ name: file.name });
+    const response = await fetch(`${REMOTE_PREFIX}import/${kind}?${query}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        credentials: 'omit',
+        body: file,
+        signal: AbortSignal.timeout(300_000)
+    });
+    if (response.status === 401) {
+        throw new RemoteUnauthenticated('Access token rejected');
+    }
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error(`Upload failed (HTTP ${response.status})`);
+    }
+    return commandResponse(await response.json());
+}
+
+function browserDeviceConfig(): Record<string, string> {
+    return JSON.parse(localStorage.getItem(DEVICE_CONFIG_KEY) ?? '{}');
+}
+
+async function localConfig() {
+    if (native) {
+        return invoke<ConfigReadEntry[]>('app__config_list_values');
+    }
+    return Object.entries(browserDeviceConfig()).map(([key, value]) => ({
+        key,
+        value
+    }));
 }
 
 async function browserRequest(token: string, path: string, body: unknown) {
@@ -243,40 +298,86 @@ export async function invokeRemote<T>(
         snapshot.hostCapabilities = native
             ? await invoke('app__get_host_capabilities')
             : browserCapabilities();
-        if (native) {
-            await mirrorOverlayConfig(
-                snapshot.configEntries.flatMap((entry) =>
-                    entry.value == null
-                        ? []
-                        : [{ key: entry.key, value: entry.value }]
-                )
-            );
-        }
+        snapshot.configEntries = mergeDeviceConfig(
+            snapshot.configEntries,
+            await localConfig()
+        );
         snapshot.systemCulture = navigator.language;
         snapshot.systemLanguage = navigator.language;
         return snapshot as T;
     }
-    if (native && command === 'app__config_set_values') {
-        const result = await remote.invoke<T>(command, args);
-        await mirrorOverlayConfig(
-            (args as { entries: { key: string; value: string }[] }).entries
-        );
-        return result;
+    if (command === 'app__config_list_values') {
+        return mergeDeviceConfig(
+            await remote.invoke<ConfigReadEntry[]>(command, args),
+            await localConfig()
+        ) as T;
     }
-    if (native && command === 'app__vr_overlay_enabled_set') {
-        const result = await invoke<T>(
-            command,
-            args as Record<string, unknown>
-        );
-        await remote.invoke('app__config_set_values', {
-            entries: [
-                {
-                    key: 'wristOverlayEnabled',
-                    value: String((args as { enabled: boolean }).enabled)
-                }
-            ]
-        });
-        return result;
+    if (command === 'app__config_set_values') {
+        const { entries } = args as { entries: ConfigWriteEntry[] };
+        const local = entries.filter(({ key }) => isDeviceConfig(key));
+        const shared = entries.filter(({ key }) => !isDeviceConfig(key));
+        if (shared.length) {
+            await remote.invoke(command, { entries: shared });
+        }
+        if (local.length) {
+            if (native) {
+                return invoke<T>(command, { entries: local });
+            }
+            const values = browserDeviceConfig();
+            for (const { key, value } of local) {
+                values[deviceConfigKey(key)] = value;
+            }
+            localStorage.setItem(DEVICE_CONFIG_KEY, JSON.stringify(values));
+        }
+        return null as T;
+    }
+    if (
+        command === 'app__config_remove_value' &&
+        isDeviceConfig((args as { key: string }).key)
+    ) {
+        if (native) {
+            return invoke<T>(command, args as Record<string, unknown>);
+        }
+        const values = browserDeviceConfig();
+        const key = deviceConfigKey((args as { key: string }).key);
+        const deleted = Object.hasOwn(values, key);
+        delete values[key];
+        localStorage.setItem(DEVICE_CONFIG_KEY, JSON.stringify(values));
+        return Number(deleted) as T;
+    }
+    if (command === 'storage__get_all') {
+        const shared = await remote.invoke<Record<string, string>>(command, {});
+        const local = native
+            ? await invoke<Record<string, string>>(command)
+            : {};
+        return Object.fromEntries([
+            ...Object.entries(shared).filter(([key]) => !isDeviceStorage(key)),
+            ...Object.entries(local).filter(([key]) => isDeviceStorage(key))
+        ]) as T;
+    }
+    if (command === 'storage__flush') {
+        if (native) {
+            await invoke(command);
+        }
+        return remote.invoke<T>(command, {});
+    }
+    if (command === 'storage__set' || command === 'storage__remove') {
+        if (!isDeviceStorage((args as { key: string }).key)) {
+            return remote.invoke<T>(command, args);
+        }
+        return native
+            ? invoke<T>(command, args as Record<string, unknown>)
+            : (null as T);
+    }
+    if (native && command === 'app__game_log_import_select_files') {
+        const paths = await invoke<string[]>('remote__select_game_log_files');
+        const uploaded: GameLogImportFile[] = [];
+        for (const path of paths) {
+            uploaded.push(
+                await uploadRemoteImport<GameLogImportFile>('log', path)
+            );
+        }
+        return uploaded as T;
     }
     if (native && command === 'app__vrchat_instance_join') {
         const { input } = args as { input: InstanceLaunchInput };
@@ -307,13 +408,13 @@ export async function invokeRemote<T>(
             });
         }
     }
-    if (command === 'app__profile_restore_take_last_result') {
-        return null as T;
-    }
     if (native && desktopCommands.has(command)) {
         return invoke<T>(command, args as Record<string, unknown>);
     }
-    if (command !== 'app__config_set_values' && desktopCommands.has(command)) {
+    if (
+        command !== 'app__config_remove_value' &&
+        desktopCommands.has(command)
+    ) {
         switch (command) {
             case 'app__get_host_capabilities':
                 return browserCapabilities() as T;
@@ -332,13 +433,4 @@ export async function invokeRemote<T>(
         }
     }
     return remote.invoke<T>(command, args);
-}
-
-async function mirrorOverlayConfig(entries: { key: string; value: string }[]) {
-    const mirrored = entries.filter(({ key }) =>
-        /^(wristOverlay|hmdNotification|appLanguage$|dtHour12$)/.test(key)
-    );
-    if (mirrored.length > 0) {
-        await invoke('app__config_set_values', { entries: mirrored });
-    }
 }

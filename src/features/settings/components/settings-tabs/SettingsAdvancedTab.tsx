@@ -2,7 +2,9 @@ import { FolderOpenIcon, MoreHorizontalIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { isRemoteFrontend } from '@/platform/remote/session';
 import { formatDataDirMigrationBytes } from '@/services/dataDirMigrationI18n';
+import { selectProfileBackupToRestore } from '@/services/profileRestoreSelectionService';
 import { normalizeAvatarAutoCleanupPreference } from '@/shared/constants/settings';
 import { dataDirectoryPathForDisplay } from '@/shared/utils/dataDirectoryPath';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -389,27 +391,44 @@ export function SettingsAdvancedTabContent({
                     'view.settings.advanced.advanced_ui.import_recovery.header'
                 )}
             >
-                <Field
-                    settingId="advanced.import-recovery.import-from-vrcx"
-                    label={t(
-                        'view.settings.advanced.advanced_ui.import_recovery.import_from_vrcx'
-                    )}
-                    description={t(
-                        'view.settings.advanced.advanced_ui.import_recovery.description'
-                    )}
-                >
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={onMigrateLegacyVrcxData}
-                    >
-                        {t(
-                            'view.settings.advanced.advanced_ui.import_recovery.review'
+                {!isRemoteFrontend() ? (
+                    <Field
+                        settingId="advanced.import-recovery.import-from-vrcx"
+                        label={t(
+                            'view.settings.advanced.advanced_ui.import_recovery.import_from_vrcx'
                         )}
-                    </Button>
-                </Field>
+                        description={t(
+                            'view.settings.advanced.advanced_ui.import_recovery.description'
+                        )}
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={onMigrateLegacyVrcxData}
+                        >
+                            {t(
+                                'view.settings.advanced.advanced_ui.import_recovery.review'
+                            )}
+                        </Button>
+                    </Field>
+                ) : null}
                 {gameLogPersistenceSupported ? <GameLogImportField /> : null}
+                {isRemoteFrontend() ? (
+                    <Field
+                        label={t('profile_backup.restore')}
+                        description={`${t('profile_backup.restore_description')} (.vrcx0backup, .sqlite3)`}
+                    >
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void selectProfileBackupToRestore()}
+                        >
+                            {t('profile_backup.restore_from_backup')}
+                        </Button>
+                    </Field>
+                ) : null}
             </SettingsCard>
             <SettingsCard
                 cardId="advanced.usage-data"

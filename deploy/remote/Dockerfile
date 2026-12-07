@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     useradd --uid 10001 --create-home --home-dir /data vrcx
 WORKDIR /opt/vrcx-0
 COPY --from=artifacts /output/vrcx-0 /opt/vrcx-0/
-ENV VRCX_REMOTE_WEB_UI=0 \
+ENV VRCX_REMOTE_WEB_UI=0 VRCX_REMOTE_SUPERVISED=1 \
     VRCX_REMOTE_PORT=8789 \
     RUST_LOG=vrcx_0=info
 USER vrcx

@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 
 import { cn } from '@/lib/utils';
+import { isDesktopOnlySetting } from '@/platform/remote/localSettings';
+import { isRemoteBrowser } from '@/platform/remote/session';
 import { getSettingsManifestEntry } from '@/shared/constants/settingsManifest';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { Badge } from '@/ui/shadcn/badge';
@@ -188,6 +190,14 @@ export function Field({
         <FieldLabel htmlFor={labelControlId}>{label}</FieldLabel>
     );
     const controls = applyControlProps(children, labelControlId, isInvalid);
+
+    if (
+        settingId &&
+        isRemoteBrowser() &&
+        isDesktopOnlySetting(settingId.split('.')[0], settingId)
+    ) {
+        return null;
+    }
 
     return (
         <ShadcnField

@@ -265,15 +265,14 @@ pub(super) fn create_main_window(
     #[cfg(target_os = "windows")]
     {
         let remote_client = app.try_state::<crate::remote::Session>().is_some();
-        let system_frame = remote_client
-            || state
-                .runtime_host()
-                .storage_get("VRCX_SystemWindowFrame")
-                .as_deref()
-                == Some("true");
+        let system_frame = state
+            .runtime_host()
+            .storage_get("VRCX_SystemWindowFrame")
+            .map_or(remote_client, |value| value == "true");
         if remote_client {
-            builder = builder.decorations(true).title("VRCX-0 Remote");
-        } else if !system_frame {
+            builder = builder.decorations(system_frame).title("VRCX-0 Remote");
+        }
+        if !system_frame {
             builder = builder.transparent(true).shadow(false);
         }
         builder = builder.initialization_script(format!(

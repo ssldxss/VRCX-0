@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { pickBrowserImportFiles } from '@/platform/remote/importFiles';
+import { isRemoteBrowser, uploadRemoteImport } from '@/platform/remote/session';
 import { commands } from '@/platform/tauri/bindings';
 import type { GameLogImportFile } from '@/platform/tauri/bindings';
 import { toast } from '@/services/toastService';
@@ -19,7 +21,18 @@ export function GameLogImportField() {
     async function selectFiles() {
         setSelecting(true);
         try {
-            setFiles(await commands.appGameLogImportSelectFiles());
+            if (isRemoteBrowser()) {
+                const selected = await pickBrowserImportFiles('.txt', true);
+                const staged = [];
+                for (const file of selected) {
+                    staged.push(
+                        await uploadRemoteImport<GameLogImportFile>('log', file)
+                    );
+                }
+                setFiles(staged);
+            } else {
+                setFiles(await commands.appGameLogImportSelectFiles());
+            }
         } catch (error: unknown) {
             toast.add({
                 type: 'error',

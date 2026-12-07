@@ -370,9 +370,9 @@ pub fn setup_app_with_data_dir(
     crate::macos_menu::configure_macos_app_menu(app.handle(), &language)?;
     #[cfg(not(target_os = "macos"))]
     let _ = language;
+    sync_autostart_from_db(app, &state);
+    apply_autostart_window_state_if_needed(app, &state);
     if !remote_client {
-        sync_autostart_from_db(app, &state);
-        apply_autostart_window_state_if_needed(app, &state);
         start_host_services(app.handle(), &state);
         observe_tray_realtime_phase(app.handle(), &state);
         start_mcp_server_if_enabled(app.handle());

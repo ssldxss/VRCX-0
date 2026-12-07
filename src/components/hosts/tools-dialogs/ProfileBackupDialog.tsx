@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '@/lib/dateTime';
 import { useProfileBackupSettings } from '@/lib/useProfileBackupSettings';
 import { useProfileRestoreRollback } from '@/lib/useProfileRestoreRollback';
+import { isRemoteFrontend } from '@/platform/remote/session';
 import {
     profileBackupErrorKey,
     profileBackupPhaseKey
@@ -22,6 +23,7 @@ import {
     type ProfileBackupStatus,
     type ProfileRestoreRollbackState
 } from '@/services/profileBackupService';
+import { selectProfileBackupToRestore } from '@/services/profileRestoreSelectionService';
 import { toast } from '@/services/toastService';
 import { useProfileBackupStore } from '@/state/profileBackupStore';
 import { Alert, AlertDescription, AlertTitle } from '@/ui/shadcn/alert';
@@ -150,7 +152,57 @@ function BackupPath({
     );
 }
 
-export function ProfileBackupDialog({
+export function ProfileBackupDialog(props: ProfileBackupDialogProps) {
+    return isRemoteFrontend() ? (
+        <RemoteProfileImportDialog {...props} />
+    ) : (
+        <LocalProfileBackupDialog {...props} />
+    );
+}
+
+function RemoteProfileImportDialog({
+    open,
+    onOpenChange
+}: ProfileBackupDialogProps) {
+    const { t } = useTranslation();
+    const [uploading, setUploading] = useState(false);
+
+    async function selectBackup() {
+        setUploading(true);
+        try {
+            if (await selectProfileBackupToRestore()) {
+                onOpenChange(false);
+            }
+        } finally {
+            setUploading(false);
+        }
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t('profile_backup.restore')}</DialogTitle>
+                    <DialogDescription>
+                        {t('profile_backup.restore_description')} (.vrcx0backup,
+                        .sqlite3)
+                    </DialogDescription>
+                </DialogHeader>
+                <Button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => void selectBackup()}
+                >
+                    {uploading
+                        ? t('common.loading')
+                        : t('profile_backup.restore_from_backup')}
+                </Button>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function LocalProfileBackupDialog({
     open,
     onOpenChange
 }: ProfileBackupDialogProps) {

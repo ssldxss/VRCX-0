@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse};
 use tauri::webview::InvokeRequest;
@@ -20,6 +22,7 @@ use vrcx_0_local_server::{generate_token, tokens_match};
 
 use crate::state::AppState;
 
+use super::imports::ImportStaging;
 use super::logs::LogIngest;
 use super::overlay::{GameStatus, OverlaySnapshot};
 use super::{token_is_valid, Cursor, Event, EventPage, LogBatch, LogResume, RpcRequest, RpcResult};
@@ -126,6 +129,7 @@ struct RemoteServer {
     webview: Webview,
     origin: tauri::Url,
     logs: Arc<Mutex<LogIngest>>,
+    imports: Arc<ImportStaging>,
     game_status_time: Arc<Mutex<Option<i64>>>,
 }
 
@@ -191,14 +195,17 @@ pub(crate) fn setup(
         webview,
         origin,
         logs: Arc::default(),
+        imports: Arc::new(ImportStaging::new()),
         game_status_time: Arc::default(),
     };
     let game_status_time = Arc::clone(&server.game_status_time);
+    let imports = Arc::clone(&server.imports);
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(5));
         loop {
             interval.tick().await;
+            imports.expire();
             let mut observed = game_status_time.lock().expect("remote game status lock");
             if observed.is_some_and(|time| {
                 chrono::Utc::now().timestamp_millis().saturating_sub(time) > 30_000
@@ -216,6 +223,7 @@ pub(crate) fn setup(
         .route("/events", post(events_page))
         .route("/log-cursor", post(log_cursor))
         .route("/logs", post(game_logs))
+        .route("/import/{kind}", post(upload_import))
         .route("/companion", post(companion_snapshot))
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .route_layer(middleware::from_fn_with_state(server.clone(), authenticate))
@@ -254,6 +262,66 @@ pub(crate) fn setup(
     });
     tracing::info!(port, "remote backend listening on loopback");
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct UploadName {
+    name: String,
+}
+
+fn import_result(result: Result<Value, String>) -> (StatusCode, Json<RpcResult>) {
+    match result {
+        Ok(value) => (StatusCode::OK, Json(RpcResult::Ok(value))),
+        Err(error) => (
+            StatusCode::BAD_REQUEST,
+            Json(RpcResult::Error(json!(error))),
+        ),
+    }
+}
+
+async fn upload_import(
+    State(server): State<RemoteServer>,
+    Path(kind): Path<String>,
+    Query(input): Query<UploadName>,
+    body: Body,
+) -> (StatusCode, Json<RpcResult>) {
+    let state = server.webview.app_handle().state::<AppState>();
+    import_result(
+        server
+            .imports
+            .upload(&state, &kind, &input.name, body)
+            .await,
+    )
+}
+
+async fn request_profile_restore(server: &RemoteServer, args: Value) -> Result<Value, String> {
+    let sha = args
+        .get("expectedSha256")
+        .and_then(Value::as_str)
+        .ok_or("Restore checksum is required")?;
+    let app = server.webview.app_handle().clone();
+    let runtime = app
+        .state::<AppState>()
+        .runtime_host()
+        .profile_backup()
+        .clone();
+    let sha = sha.to_owned();
+    let request = tokio::task::spawn_blocking(move || runtime.request_restore(sha))
+        .await
+        .map_err(|error| error.to_string())?;
+    if request.restart_required {
+        tauri::async_runtime::spawn(async move {
+            // Return confirmation to the client before restarting the server.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            crate::commands::host::window::stop_runtime_services(&app);
+            if std::env::var("VRCX_REMOTE_SUPERVISED").as_deref() == Ok("1") {
+                app.exit(0);
+            } else {
+                app.request_restart();
+            }
+        });
+    }
+    serde_json::to_value(request.outcome).map_err(|error| error.to_string())
 }
 
 async fn authenticate(
@@ -298,6 +366,16 @@ async fn rpc(
     State(server): State<RemoteServer>,
     Json(mut request): Json<RpcRequest>,
 ) -> (StatusCode, Json<RpcResult>) {
+    match request.command.as_str() {
+        "app__game_log_import" => {
+            let state = server.webview.app_handle().state::<AppState>();
+            return import_result(server.imports.import_logs(&state, request.args).await);
+        }
+        "app__profile_restore_request" => {
+            return import_result(request_profile_restore(&server, request.args).await);
+        }
+        _ => {}
+    }
     if !request.args.is_object()
         || !include_str!("commands.txt")
             .lines()
