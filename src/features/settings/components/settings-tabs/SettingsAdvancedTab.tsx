@@ -395,10 +395,14 @@ export function SettingsAdvancedTabContent({
                     <Field
                         settingId="advanced.import-recovery.import-from-vrcx"
                         label={t(
-                            'view.settings.advanced.advanced_ui.import_recovery.import_from_vrcx'
+                            isRemoteFrontend()
+                                ? 'view.settings.advanced.advanced_ui.import_recovery.import_from_legacy_vrcx'
+                                : 'view.settings.advanced.advanced_ui.import_recovery.import_from_vrcx'
                         )}
                         description={t(
-                            'view.settings.advanced.advanced_ui.import_recovery.description'
+                            isRemoteFrontend()
+                                ? 'view.settings.advanced.advanced_ui.import_recovery.remote_legacy_description'
+                                : 'view.settings.advanced.advanced_ui.import_recovery.description'
                         )}
                     >
                         <Button
@@ -417,7 +421,11 @@ export function SettingsAdvancedTabContent({
                 {isRemoteFrontend() ? (
                     <Field
                         label={t('profile_backup.restore')}
-                        description={`${t('profile_backup.restore_description')} (.vrcx0backup, .sqlite3)`}
+                        description={t(
+                            isRemoteBrowser()
+                                ? 'profile_backup.remote_restore_browser_description'
+                                : 'profile_backup.remote_restore_description'
+                        )}
                     >
                         <Button
                             type="button"

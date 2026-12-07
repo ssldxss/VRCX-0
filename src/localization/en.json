@@ -468,6 +468,8 @@
         "backup_now": "Back up now",
         "backup_now_confirm": "Create backup",
         "restore": "Restore data",
+        "remote_restore_description": "Choose a .vrcx0backup archive or the VRCX-0.sqlite3 database. Confirming the restore replaces the server database.",
+        "remote_restore_browser_description": "Choose a .vrcx0backup archive created by VRCX-0. To upload VRCX-0.sqlite3, exit the original VRCX-0 app before selecting its database. Confirming the restore replaces the server database.",
         "restore_description": "Select a VRCX-0 backup file to restore. VRCX-0 will check it and restart.",
         "restore_from_backup": "Restore from backup",
         "file_filter": "VRCX-0 backups",
@@ -3764,6 +3766,8 @@
                     "import_recovery": {
                         "header": "Import & recovery",
                         "import_from_vrcx": "Import from VRCX",
+                        "import_from_legacy_vrcx": "Import from legacy VRCX",
+                        "remote_legacy_description": "Finds VRCX.sqlite3 from legacy VRCX. To transfer data from the original VRCX-0 app, use Restore data below.",
                         "description": "Replace the current VRCX-0 configuration and database with data from the default VRCX data folder.",
                         "review": "Review import",
                         "game_log": {

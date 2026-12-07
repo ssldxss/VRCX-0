@@ -6,7 +6,7 @@ mod service;
 mod sidecar;
 mod value;
 
-pub(crate) use online_backup::backup_connection_to_path;
+pub use online_backup::snapshot_database_file;
 pub use scale::{database_scale_estimate, DatabaseScaleEstimate};
 pub(crate) use service::DatabaseWriteTransaction;
 pub use service::{

@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { formatDateTime } from '@/lib/dateTime';
 import { useProfileBackupSettings } from '@/lib/useProfileBackupSettings';
 import { useProfileRestoreRollback } from '@/lib/useProfileRestoreRollback';
-import { isRemoteFrontend } from '@/platform/remote/session';
+import { isRemoteBrowser, isRemoteFrontend } from '@/platform/remote/session';
 import {
     profileBackupErrorKey,
     profileBackupPhaseKey
@@ -184,8 +184,11 @@ function RemoteProfileImportDialog({
                 <DialogHeader>
                     <DialogTitle>{t('profile_backup.restore')}</DialogTitle>
                     <DialogDescription>
-                        {t('profile_backup.restore_description')} (.vrcx0backup,
-                        .sqlite3)
+                        {t(
+                            isRemoteBrowser()
+                                ? 'profile_backup.remote_restore_browser_description'
+                                : 'profile_backup.remote_restore_description'
+                        )}
                     </DialogDescription>
                 </DialogHeader>
                 <Button

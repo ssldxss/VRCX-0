@@ -49,8 +49,8 @@ pub use database::schema::{
     write_vrcx0_schema_version, VRCX0_SCHEMA_VERSION, VRCX0_SCHEMA_VERSION_KEY,
 };
 pub use database::{
-    database_scale_estimate, optimize_database, DatabaseScaleEstimate, DatabaseService,
-    DatabaseUpgradeStatus, FrozenDatabase, WalCheckpointResult,
+    database_scale_estimate, optimize_database, snapshot_database_file, DatabaseScaleEstimate,
+    DatabaseService, DatabaseUpgradeStatus, FrozenDatabase, WalCheckpointResult,
 };
 pub use error::{Error, SqliteErrorCategory};
 

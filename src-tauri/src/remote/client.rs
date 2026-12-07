@@ -180,6 +180,25 @@ pub(crate) async fn remote__upload_file(
         .runtime_host()
         .ensure_host_read_allowed(&path)
         .map_err(|error| error.to_string())?;
+    if kind == "profile"
+        && path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("sqlite3"))
+    {
+        let (directory, snapshot) = tokio::task::spawn_blocking(move || {
+            let name = path.file_name().ok_or("Invalid database file name")?;
+            let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
+            let snapshot = directory.path().join(name);
+            vrcx_0_persistence::snapshot_database_file(&path, &snapshot, |_, _| {})
+                .map_err(|error| error.to_string())?;
+            Ok::<_, String>((directory, snapshot))
+        })
+        .await
+        .map_err(|error| error.to_string())??;
+        let result = upload_file(client, &kind, &snapshot).await;
+        drop(directory);
+        return result;
+    }
     upload_file(client, &kind, &path).await
 }
 
