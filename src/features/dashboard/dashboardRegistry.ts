@@ -1,3 +1,4 @@
+import { isWebTool } from '@/platform/remote/webFeatures';
 import type { DashboardPanel } from '@/repositories/dashboardRepository';
 import { DASHBOARD_BLOCKED_PANEL_KEYS } from '@/shared/constants/dashboard';
 import { isRecord } from '@/shared/utils/record';
@@ -194,7 +195,9 @@ const DASHBOARD_PAGE_DEFINITIONS: DashboardPanelDefinition[] = [
 
 export const DASHBOARD_SELECTABLE_PAGE_DEFINITIONS =
     DASHBOARD_PAGE_DEFINITIONS.filter(
-        (definition) => !DASHBOARD_BLOCKED_PANEL_KEYS.has(definition.key)
+        (definition) =>
+            !DASHBOARD_BLOCKED_PANEL_KEYS.has(definition.key) &&
+            (import.meta.env.MODE !== 'remote-web' || isWebTool(definition.key))
     );
 
 const DASHBOARD_DEFINITION_MAP = new Map<string, DashboardPanelDefinition>(

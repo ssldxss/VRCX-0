@@ -99,7 +99,7 @@ pub fn app_update_build_badge() -> String {
 }
 
 pub fn app_update_check_disabled() -> bool {
-    option_env!("VRCX_0_DISABLE_UPDATE_CHECK") == Some("1")
+    cfg!(feature = "remote-client-only") || option_env!("VRCX_0_DISABLE_UPDATE_CHECK") == Some("1")
 }
 
 pub fn configure_webview2_environment() {
@@ -318,10 +318,22 @@ pub fn setup_app_with_data_dir(
         || std::env::var_os("VRCX_REMOTE_URL").is_some();
     if remote_client {
         app.manage(crate::remote::Session::default());
-        app_state.runtime_host().set_runtime_event_sink(
-            super::adapters::TauriRuntimeEventSink::new(app.handle().clone()),
-        );
         app_state.runtime_host().disable_local_game_services();
+        let database =
+            tauri::async_runtime::block_on(app_state.runtime_host().database_upgrade().run())?;
+        use vrcx_0_application::profile::DatabaseUpgradeRunStatus;
+        if !matches!(
+            database.status,
+            DatabaseUpgradeRunStatus::Current | DatabaseUpgradeRunStatus::Upgraded
+        ) {
+            exit_with_startup_error(
+                app,
+                &AppError::Custom(format!(
+                    "Local Windows settings database: {:?}",
+                    database.status
+                )),
+            );
+        }
     }
     let language = app_language(&app_state);
     app.manage(app_state);
@@ -359,6 +371,7 @@ pub fn setup_app_with_data_dir(
     configure_windows_webview_settings(app.handle());
 
     let state = app.state::<AppState>();
+    start_host_services(app.handle(), &state);
     configure_tray(app, &state)?;
     super::tray_shortcut::setup(app.handle(), &state);
     state.runtime_host().record_lifecycle_phase(
@@ -373,7 +386,6 @@ pub fn setup_app_with_data_dir(
     sync_autostart_from_db(app, &state);
     apply_autostart_window_state_if_needed(app, &state);
     if !remote_client {
-        start_host_services(app.handle(), &state);
         observe_tray_realtime_phase(app.handle(), &state);
         start_mcp_server_if_enabled(app.handle());
         wire_deep_links(app.handle());

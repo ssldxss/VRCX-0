@@ -1,4 +1,7 @@
-import { isDesktopOnlySetting } from '@/platform/remote/localSettings';
+import {
+    isDesktopOnlySetting,
+    isRemoteDesktopHiddenSetting
+} from '@/platform/remote/localSettings';
 
 export const SETTINGS_TABS = [
     ['system', 'view.settings.category.system'],
@@ -33,6 +36,7 @@ export type SettingsAvailabilityContext = {
     gameLogIngest: boolean;
     updateCheckDisabledBuild: boolean;
     remoteBrowser?: boolean;
+    remoteDesktop?: boolean;
 };
 
 export type SettingsManifestEntry = {
@@ -1499,6 +1503,9 @@ export function resolveSettingForContext(
     context: SettingsAvailabilityContext
 ): SettingsManifestEntry | null {
     if (context.remoteBrowser && isDesktopOnlySetting(entry.tab, entry.id)) {
+        return null;
+    }
+    if (context.remoteDesktop && isRemoteDesktopHiddenSetting(entry.id)) {
         return null;
     }
     const platform = isSettingsHostPlatform(context.platform)

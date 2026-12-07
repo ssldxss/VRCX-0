@@ -24,31 +24,47 @@ const ChangelogDialog = lazy(() =>
         default: module.ChangelogDialog
     }))
 );
-const RegistryBackupDialog = lazy(() =>
-    import('./system-dialogs/RegistryBackupDialog').then((module) => ({
-        default: module.RegistryBackupDialog
-    }))
-);
-const LaunchOptionsDialog = lazy(() =>
-    import('./system-dialogs/LaunchOptionsDialog').then((module) => ({
-        default: module.LaunchOptionsDialog
-    }))
-);
-const VRChatConfigDialog = lazy(() =>
-    import('./system-dialogs/VRChatConfigDialog').then((module) => ({
-        default: module.VRChatConfigDialog
-    }))
-);
+const RegistryBackupDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('./system-dialogs/RegistryBackupDialog').then(
+                  (module) => ({
+                      default: module.RegistryBackupDialog
+                  })
+              )
+          );
+const LaunchOptionsDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('./system-dialogs/LaunchOptionsDialog').then((module) => ({
+                  default: module.LaunchOptionsDialog
+              }))
+          );
+const VRChatConfigDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('./system-dialogs/VRChatConfigDialog').then((module) => ({
+                  default: module.VRChatConfigDialog
+              }))
+          );
 const KeyboardShortcutsDialog = lazy(() =>
     import('@/components/keyboard/KeyboardShortcutsDialog').then((module) => ({
         default: module.KeyboardShortcutsDialog
     }))
 );
-const ProxySettingsDialog = lazy(() =>
-    import('@/components/proxy/ProxySettingsDialog').then((module) => ({
-        default: module.ProxySettingsDialog
-    }))
-);
+const ProxySettingsDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('@/components/proxy/ProxySettingsDialog').then(
+                  (module) => ({
+                      default: module.ProxySettingsDialog
+                  })
+              )
+          );
 
 export function SystemDialogsHost() {
     const updaterOpen = useRuntimeStore(
@@ -126,15 +142,19 @@ export function SystemDialogsHost() {
     return (
         <>
             <ProfileRestoreResultHost />
-            <DataDirCleanupHost />
-            <DataDirMigrationDialog />
-            <UpdateAvailableToastHost />
-            <UpdaterDialog
-                open={updaterOpen}
-                onOpenChange={(open: boolean) =>
-                    setSystemHostOpen('updaterOpen', open)
-                }
-            />
+            {import.meta.env.MODE !== 'remote-web' ? (
+                <>
+                    <DataDirCleanupHost />
+                    <DataDirMigrationDialog />
+                    <UpdateAvailableToastHost />
+                    <UpdaterDialog
+                        open={updaterOpen}
+                        onOpenChange={(open: boolean) =>
+                            setSystemHostOpen('updaterOpen', open)
+                        }
+                    />
+                </>
+            ) : null}
             <MountOnFirstOpen open={changelogOpen}>
                 <ChangelogDialog
                     open={changelogOpen}
@@ -147,30 +167,34 @@ export function SystemDialogsHost() {
                     }}
                 />
             </MountOnFirstOpen>
-            <MountOnFirstOpen open={registryBackupOpen}>
-                <RegistryBackupDialog
-                    open={registryBackupOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('registryBackupOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
-            <MountOnFirstOpen open={launchOptionsOpen}>
-                <LaunchOptionsDialog
-                    open={launchOptionsOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('launchOptionsOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
-            <MountOnFirstOpen open={vrchatConfigOpen}>
-                <VRChatConfigDialog
-                    open={vrchatConfigOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('vrchatConfigOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
+            {import.meta.env.MODE !== 'remote-web' ? (
+                <>
+                    <MountOnFirstOpen open={registryBackupOpen}>
+                        <RegistryBackupDialog
+                            open={registryBackupOpen}
+                            onOpenChange={(open: boolean) =>
+                                setSystemHostOpen('registryBackupOpen', open)
+                            }
+                        />
+                    </MountOnFirstOpen>
+                    <MountOnFirstOpen open={launchOptionsOpen}>
+                        <LaunchOptionsDialog
+                            open={launchOptionsOpen}
+                            onOpenChange={(open: boolean) =>
+                                setSystemHostOpen('launchOptionsOpen', open)
+                            }
+                        />
+                    </MountOnFirstOpen>
+                    <MountOnFirstOpen open={vrchatConfigOpen}>
+                        <VRChatConfigDialog
+                            open={vrchatConfigOpen}
+                            onOpenChange={(open: boolean) =>
+                                setSystemHostOpen('vrchatConfigOpen', open)
+                            }
+                        />
+                    </MountOnFirstOpen>
+                </>
+            ) : null}
             <DatabaseUpgradeDialog
                 open={databaseUpgradeOpen || systemHostDatabaseUpgradeOpen}
             />
@@ -184,14 +208,16 @@ export function SystemDialogsHost() {
                     }
                 />
             </MountOnFirstOpen>
-            <MountOnFirstOpen open={proxySettingsOpen}>
-                <ProxySettingsDialog
-                    open={proxySettingsOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('proxySettingsOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
+            {import.meta.env.MODE !== 'remote-web' ? (
+                <MountOnFirstOpen open={proxySettingsOpen}>
+                    <ProxySettingsDialog
+                        open={proxySettingsOpen}
+                        onOpenChange={(open: boolean) =>
+                            setSystemHostOpen('proxySettingsOpen', open)
+                        }
+                    />
+                </MountOnFirstOpen>
+            ) : null}
         </>
     );
 }

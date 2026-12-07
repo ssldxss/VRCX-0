@@ -64,10 +64,13 @@ const myAvatarsPage = lazyDashboardPage(
     () => import('@/features/my-avatars/MyAvatarsPage'),
     'MyAvatarsPage'
 );
-const vrchatLogPage = lazyDashboardPage(
-    () => import('@/features/tools/VrchatLogPage'),
-    'VrchatLogPage'
-);
+const vrchatLogPage =
+    import.meta.env.MODE === 'remote-web'
+        ? null
+        : lazyDashboardPage(
+              () => import('@/features/tools/VrchatLogPage'),
+              'VrchatLogPage'
+          );
 const toolsPage = lazyDashboardPage(
     () => import('@/features/tools/ToolsPage'),
     'ToolsPage'
@@ -93,7 +96,7 @@ const dashboardPagePanelComponentMap: Record<
     'friend-log': friendLogPage,
     'friend-list': friendListPage,
     moderation: moderationPage,
-    'vrchat-log': vrchatLogPage,
+    ...(vrchatLogPage ? { 'vrchat-log': vrchatLogPage } : {}),
     tools: toolsPage
 };
 

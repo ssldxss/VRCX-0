@@ -92,7 +92,7 @@ impl vrcx_0_application_activity::ActivitySink for EventSink {
         &self,
         delivery: vrcx_0_application_activity::ActivityDelivery,
     ) {
-        if delivery.hmd {
+        if delivery.hmd || delivery.desktop || delivery.vr || delivery.tts || delivery.widget {
             self.emit("remoteHmdDelivery", json!(delivery));
         }
     }

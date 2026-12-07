@@ -41,10 +41,35 @@ const allowed = await readFile(
     new URL('../../src-tauri/src/remote/commands.txt', import.meta.url),
     'utf8'
 );
-for (const name of allowed.trim().split('\n')) {
+const desktop = await readFile(
+    new URL('../../src-tauri/src/remote/client-commands.txt', import.meta.url),
+    'utf8'
+);
+for (const name of new Set([
+    ...allowed.trim().split('\n'),
+    ...desktop.trim().split('\n')
+])) {
     assert(
         registered.includes(`::${name},`),
         `Remote command no longer registered: ${name}`
+    );
+}
+
+for (const command of [
+    'app__read_config_file_safe',
+    'app__write_config_file',
+    'asset_bundle__get_cache_size',
+    'app__registry_backup_list',
+    'app__vrchat_log_files_list',
+    'app__start_game',
+    'app__vr_overlay_enabled_set',
+    'app__chatbox_send'
+]) {
+    assert(desktop.trim().split('\n').includes(command), command);
+    assert.equal(
+        (await post('rpc', { command, args: {} })).status,
+        400,
+        command
     );
 }
 

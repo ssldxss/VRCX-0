@@ -9,10 +9,10 @@ WORKDIR /source
 COPY package.json package-lock.json .npmrc ./
 RUN HUSKY=0 npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build && \
+RUN npm run build:remote-web && \
     CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
     cargo build --release --locked -p vrcx-0 --bin vrcx-0 --no-default-features --jobs 4 && \
-    mkdir /output && cp target/release/vrcx-0 /output/ && cp -a dist /output/
+    mkdir /output && cp target/release/vrcx-0 /output/ && cp -a dist-web /output/dist
 
 FROM debian:bookworm-slim AS api-runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \

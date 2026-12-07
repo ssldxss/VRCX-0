@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub(crate) use client::Session;
 
 pub(crate) fn is_packaged_client(config: &tauri::Config) -> bool {
-    config.identifier == "com.vrcx-0.remote"
+    cfg!(feature = "remote-client-only") || config.identifier == "com.vrcx-0.remote"
 }
 
 pub(crate) fn resolve_client_data_dir(

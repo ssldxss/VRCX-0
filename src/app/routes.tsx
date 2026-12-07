@@ -292,34 +292,39 @@ export const protectedRoutes: AppRouteDefinition[] = [
             'InventoryPage'
         )
     },
-    {
-        path: '/tools/screenshot-metadata',
-        titleKey: 'app.routes.screenshot_metadata',
-        descriptionKey:
-            'app.routes.screenshot_metadata_browser_and_file_actions',
-        element: lazyRouteElement(
-            () => import('@/features/tools/ScreenshotMetadataPage'),
-            'ScreenshotMetadataPage'
-        )
-    },
-    {
-        path: '/tools/vrchat-log',
-        titleKey: 'app.routes.vrchat_log',
-        descriptionKey: 'app.routes.vrchat_log_viewer_for_local_output_logs',
-        element: lazyRouteElement(
-            () => import('@/features/tools/VrchatLogPage'),
-            'VrchatLogPage'
-        )
-    },
-    {
-        path: '/tools/chatbox',
-        titleKey: 'app.routes.chatbox',
-        descriptionKey: 'app.routes.chatbox_description',
-        element: lazyRouteElement(
-            () => import('@/features/tools/chatbox/ChatboxPage'),
-            'ChatboxPage'
-        )
-    },
+    ...(import.meta.env.MODE === 'remote-web'
+        ? []
+        : [
+              {
+                  path: '/tools/screenshot-metadata',
+                  titleKey: 'app.routes.screenshot_metadata',
+                  descriptionKey:
+                      'app.routes.screenshot_metadata_browser_and_file_actions',
+                  element: lazyRouteElement(
+                      () => import('@/features/tools/ScreenshotMetadataPage'),
+                      'ScreenshotMetadataPage'
+                  )
+              },
+              {
+                  path: '/tools/vrchat-log',
+                  titleKey: 'app.routes.vrchat_log',
+                  descriptionKey:
+                      'app.routes.vrchat_log_viewer_for_local_output_logs',
+                  element: lazyRouteElement(
+                      () => import('@/features/tools/VrchatLogPage'),
+                      'VrchatLogPage'
+                  )
+              },
+              {
+                  path: '/tools/chatbox',
+                  titleKey: 'app.routes.chatbox',
+                  descriptionKey: 'app.routes.chatbox_description',
+                  element: lazyRouteElement(
+                      () => import('@/features/tools/chatbox/ChatboxPage'),
+                      'ChatboxPage'
+                  )
+              }
+          ]),
     {
         path: '/themes',
         titleKey: 'app.routes.themes',

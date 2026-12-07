@@ -30,11 +30,11 @@ docker compose -f deploy/remote/compose.yaml logs -f --tail 50
 
 ```bash
 npm ci
-npm run build
+npm run build:remote-web
 cargo build --release --locked -p vrcx-0 --bin vrcx-0
 mkdir -p /srv/vrcx-0/profile
 export VRCX_REMOTE_TOKEN="$(openssl rand -hex 32)"
-export VRCX_REMOTE_DIST="$PWD/dist"
+export VRCX_REMOTE_DIST="$PWD/dist-web"
 xvfb-run -a ./target/release/vrcx-0 --remote-server --data-dir /srv/vrcx-0/profile
 ```
 
@@ -58,9 +58,9 @@ $env:VRCX_REMOTE_TOKEN = '<服务器令牌>'
 .\vrcx-0.exe
 ```
 
-远程版有独立的本机数据目录和单实例锁。安装包使用 `deploy/remote/tauri.windows.json` 构建，排除了远程 HTTP 服务和服务端日志写入。客户端不会启动本地业务后台。
+Windows 安装包和网页分别构建，各自使用本机 Tauri 或 HTTP 的连接入口，共用上游 React 页面和组件。Windows 远程版沿用 VRCX-0 的自绘标题栏，有独立的本机数据目录和单实例锁。安装包使用 `deploy/remote/tauri.windows.json` 构建，排除了远程 HTTP 服务和服务端日志写入。客户端不会启动本地业务后台。
 
-Windows 保留本机启动游戏、进程检测、VRChat 日志读取和 SteamVR 渲染。只应配置一台负责上传的游戏电脑。日志能关联到服务器当前 VRChat 账号时才上传。补传依赖 VRChat 仍保留源文件。超过两分钟或早于服务器已经发布的日志水位的记录走历史写入，避免覆盖当前房间。请将服务器和游戏电脑的系统时钟同步。浏览器和手机浏览器的分享、收藏、邀请和好友页面继续使用原有命令，依赖桌面文件对话框、系统托盘、安装更新等的操作依平台提供。
+Windows 保留本机启动游戏、进程检测、VRChat 日志读取、配置文件编辑、缓存管理、注册表备份、本机截图和 SteamVR 渲染。只应配置一台负责上传的游戏电脑。日志能关联到服务器当前 VRChat 账号时才上传。补传依赖 VRChat 仍保留源文件。超过两分钟或早于服务器已经发布的日志水位的记录走历史写入，避免覆盖当前房间。请将服务器和游戏电脑的系统时钟同步。浏览器和手机浏览器的分享、收藏、邀请和好友页面继续使用原有命令，依赖桌面文件对话框、系统托盘、安装更新等的操作依平台提供。
 
 ## 数据导入和本机设置
 

@@ -22,6 +22,8 @@ const deviceConfig = new Set([
     'relaunchvrchataftercrash',
     'vrcquitfix',
     'focusvrchatonjoin',
+    'launcharguments',
+    'vrclaunchpathoverride',
     'autosweepvrchatcache',
     'usergeneratedcontentpath',
     'logresourceload',
@@ -46,7 +48,7 @@ export function isDeviceConfig(key: string) {
     const bareKey = deviceConfigKey(key).slice('config:vrcx_'.length);
     return (
         deviceConfig.has(bareKey) ||
-        /^(wristoverlay|hmdnotification|desktopnotification|notificationtts|discord|screenshot|customfont|saveinstance|cropinstance|autodeleteprints|autodeleteoldprints)/.test(
+        /^(wristoverlay|hmdnotification|desktopnotification|desktopwidget|notificationtts|discord|screenshot|customfont|saveinstance|cropinstance|autodeleteprints|autodeleteoldprints|backgroundimage|officialbackground|communitytheme|statusbar|toolsquickaccess|toolsrecent|customnavmenu)/.test(
             bareKey
         )
     );
@@ -88,6 +90,13 @@ const desktopCards = [
     'advanced.storage.resource-logging',
     'advanced.import-recovery.import-from-vrcx'
 ];
+
+export function isRemoteDesktopHiddenSetting(id: string) {
+    return (
+        id === 'system.window.system-window-frame' ||
+        id.startsWith('system.window.background-mode')
+    );
+}
 
 export function isDesktopOnlySetting(tab: string, id = '') {
     return (

@@ -50,14 +50,7 @@ impl TauriRuntimeEventSink {
 impl RuntimeEventSink for TauriRuntimeEventSink {
     fn emit(&self, event: &str, payload: serde_json::Value) {
         log_gui_background_runtime_info(&self.app_handle, event, &payload);
-        if event != "updateIsGameRunning"
-            || self
-                .app_handle
-                .try_state::<crate::remote::Session>()
-                .is_none()
-        {
-            emit_to_main_window_if_visible(&self.app_handle, event, payload);
-        }
+        emit_to_main_window_if_visible(&self.app_handle, event, payload);
     }
 }
 
@@ -362,15 +355,16 @@ pub(super) fn observe_tray_realtime_phase(app: &tauri::AppHandle, state: &AppSta
 }
 
 pub(super) fn start_host_services(app: &tauri::AppHandle, state: &AppState) {
-    if app.try_state::<crate::remote::Session>().is_some() {
-        return;
-    }
     state
         .runtime_host()
         .set_runtime_event_sink(TauriRuntimeEventSink::new(app.clone()));
     state
         .runtime_host()
         .set_runtime_host_actions(TauriRuntimeHostActions::new(app.clone()));
+    if app.try_state::<crate::remote::Session>().is_some() {
+        state.runtime_host().start_desktop_services();
+        return;
+    }
     state.runtime_host().start_telemetry_runtime();
     state.runtime_host().start_data_services();
     state.runtime_host().start_game_services();

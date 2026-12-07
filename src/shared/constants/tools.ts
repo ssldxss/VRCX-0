@@ -1,3 +1,5 @@
+import { isWebTool } from '@/platform/remote/webFeatures';
+
 type ToolCategoryKey =
     | 'image'
     | 'shortcuts'
@@ -115,7 +117,7 @@ const toolCategories: ToolCategory[] = [
     { key: 'other', labelKey: 'view.tools.other.header' }
 ];
 
-const toolDefinitions: ToolDefinition[] = [
+const allToolDefinitions: ToolDefinition[] = [
     {
         key: 'screenshot-metadata',
         category: 'image',
@@ -135,7 +137,10 @@ const toolDefinitions: ToolDefinition[] = [
         titleKey: 'view.tools.pictures.gallery',
         descriptionKey: 'view.tools.pictures.gallery_description',
         navEligible: true,
-        requiredCapability: 'screenshotCache',
+        requiredCapability:
+            import.meta.env.MODE === 'remote-web'
+                ? undefined
+                : 'screenshotCache',
         action: { type: 'route', routeName: 'gallery' }
     },
     {
@@ -473,6 +478,11 @@ const toolDefinitions: ToolDefinition[] = [
         action: { type: 'dialog', dialogKey: 'purchase-history' }
     }
 ];
+
+const toolDefinitions =
+    import.meta.env.MODE === 'remote-web'
+        ? allToolDefinitions.filter((tool) => isWebTool(tool.key))
+        : allToolDefinitions;
 
 const toolDefinitionMap = new Map<string, ToolDefinition>(
     toolDefinitions.map((tool) => [tool.key, tool])

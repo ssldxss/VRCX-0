@@ -9,11 +9,14 @@ import {
     getEndpoint
 } from './tools-dialogs/toolsDialogUtils';
 
-const AppLauncherDialog = lazy(() =>
-    import('./tools-dialogs/AppLauncherDialog').then((module) => ({
-        default: module.AppLauncherDialog
-    }))
-);
+const AppLauncherDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('./tools-dialogs/AppLauncherDialog').then((module) => ({
+                  default: module.AppLauncherDialog
+              }))
+          );
 const PresenceScheduleDialog = lazy(() =>
     import('./tools-dialogs/presence-automation/PresenceAutomationDialog').then(
         (module) => ({
@@ -130,14 +133,16 @@ export function ToolsDialogsHost() {
 
     return (
         <>
-            <MountOnFirstOpen open={appLauncherOpen}>
-                <AppLauncherDialog
-                    open={appLauncherOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('appLauncherOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
+            {import.meta.env.MODE !== 'remote-web' ? (
+                <MountOnFirstOpen open={appLauncherOpen}>
+                    <AppLauncherDialog
+                        open={appLauncherOpen}
+                        onOpenChange={(open: boolean) =>
+                            setSystemHostOpen('appLauncherOpen', open)
+                        }
+                    />
+                </MountOnFirstOpen>
+            ) : null}
             <MountOnFirstOpen open={presenceScheduleOpen}>
                 <PresenceScheduleDialog
                     open={presenceScheduleOpen}

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isRemoteBrowser } from '@/platform/remote/session';
+import { isRemoteBrowser, isRemoteDesktop } from '@/platform/remote/session';
 import i18n from '@/services/i18nService';
 import { isUpdateCheckDisabledBuild } from '@/shared/buildLabel';
 import type { SettingsManifestEntry } from '@/shared/constants/settingsManifest';
@@ -23,15 +23,17 @@ export function useSettingsSearch(
         (state) => state.hostCapabilities.runtimeGameLogIngest.supported
     );
     const remoteBrowser = isRemoteBrowser();
+    const remoteDesktop = isRemoteDesktop();
     const index = useMemo(
         () =>
             buildSettingsSearchIndex([(key) => t(key), i18n.getFixedT('en')], {
                 platform,
                 gameLogIngest,
                 remoteBrowser,
+                remoteDesktop,
                 updateCheckDisabledBuild: isUpdateCheckDisabledBuild()
             }),
-        [gameLogIngest, platform, remoteBrowser, t]
+        [gameLogIngest, platform, remoteBrowser, remoteDesktop, t]
     );
     return useMemo(
         () => searchSettingsIndex(index, query, limit),

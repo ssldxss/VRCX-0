@@ -34,11 +34,11 @@ it('prompts for a server and lets the Windows user retry a rejected connection',
                 throw new Error(`Unexpected command ${command}`);
         }
     });
-    const { initializeRemoteFrontend, isRemoteFrontend } =
-        await import('./session');
+    const { initializeDesktopFrontend } = await import('./desktop');
+    const { isRemoteFrontend } = await import('./session');
     const root = document.body.appendChild(document.createElement('div'));
     const ui = within(root);
-    const connecting = initializeRemoteFrontend(root);
+    const connecting = initializeDesktopFrontend(root);
     const address = await ui.findByLabelText('Remote server URL');
     const token = ui.getByLabelText('Remote server access token');
     const submit = ui.getByRole('button', { name: 'Connect' });
@@ -72,10 +72,10 @@ it('writes Windows VR display settings to the local host and keeps shared rules 
         }
         return command === 'remote__request' ? { ok: null } : null;
     });
-    const { initializeRemoteFrontend, invokeRemote } =
-        await import('./session');
+    const { initializeDesktopFrontend } = await import('./desktop');
+    const { invokeRemote } = await import('./session');
     const root = document.body.appendChild(document.createElement('div'));
-    await initializeRemoteFrontend(root);
+    await initializeDesktopFrontend(root);
     const wrist = { key: 'wristOverlaySize', value: 'large' };
     const webhook = { key: 'webhookSettings', value: 'shared' };
     await invokeRemote('app__config_set_values', { entries: [wrist, webhook] });
@@ -90,4 +90,33 @@ it('writes Windows VR display settings to the local host and keeps shared rules 
             args: { entries: [webhook] }
         }
     });
+});
+
+it('keeps the original VRChat config, cache, registry and log calls on Windows', async () => {
+    invoke.mockImplementation(async (command, args) => {
+        if (command === 'remote__enabled' || command === 'remote__connect') {
+            return true;
+        }
+        if (command === 'remote__request' && args.path === 'events') {
+            return { cursor: { epoch: 'server', sequence: 0 }, events: [] };
+        }
+        if (command === 'remote__request') {
+            throw new Error('Local game operation reached the server');
+        }
+        return null;
+    });
+    const { initializeDesktopFrontend } = await import('./desktop');
+    const { invokeRemote } = await import('./session');
+    await initializeDesktopFrontend(document.createElement('div'));
+    for (const [command, args] of [
+        ['app__read_config_file_safe', {}],
+        ['app__write_config_file', { json: '{"cache_size":10}' }],
+        ['asset_bundle__get_cache_size', {}],
+        ['app__registry_backup_list', {}],
+        ['app__vrchat_log_files_list', {}],
+        ['app__app_launcher_snapshot_get', {}]
+    ] as const) {
+        await invokeRemote(command, args);
+        expect(invoke).toHaveBeenCalledWith(command, args);
+    }
 });

@@ -66,9 +66,9 @@ impl DesktopRuntimeHostState {
 
     pub fn start_remote_game_detection(&self, watcher: vrcx_0_application_game::LogWatcher) {
         use vrcx_0_application_core::GameProcessEventSink;
-        self.game.auto_launch.set_enabled(false);
         let sinks: Vec<Arc<dyn GameProcessEventSink>> = vec![
             self.game.session_runtime.clone(),
+            self.game.game_client_runtime.clone(),
             Arc::new(super::VrOverlayProcessSink {
                 runtime: Arc::clone(&self.desktop.vr_overlay_runtime),
             }),
@@ -114,15 +114,12 @@ impl DesktopRuntimeHostState {
         self.desktop.vr_overlay_runtime.reconcile_current();
     }
 
-    pub fn deliver_remote_hmd_notification(
+    pub fn deliver_remote_desktop_notification(
         &self,
         mut delivery: vrcx_0_application_activity::ActivityDelivery,
     ) {
         use vrcx_0_application_activity::ActivitySink;
-        delivery.desktop = false;
         delivery.webhook = false;
-        delivery.widget = false;
-        delivery.tts = false;
         self.desktop
             .services
             .activity_sinks()

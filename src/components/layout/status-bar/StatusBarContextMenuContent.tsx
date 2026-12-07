@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { isRemoteBrowser } from '@/platform/remote/session';
 import {
     ContextMenuCheckboxItem,
     ContextMenuContent,
@@ -46,15 +47,23 @@ export function StatusBarContextMenuContent({
     visibility
 }: StatusBarContextMenuContentProps) {
     const { t } = useTranslation();
+    const desktop = !isRemoteBrowser();
 
     return (
         <ContextMenuContent className="w-52">
-            <ContextMenuItem onClick={onOpenProxySettings}>
-                {t('status_bar.modify_proxy_address')}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
+            {desktop ? (
+                <>
+                    <ContextMenuItem onClick={onOpenProxySettings}>
+                        {t('status_bar.modify_proxy_address')}
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                </>
+            ) : null}
             <ContextMenuGroup>
-                {VISIBILITY_MENU_ITEMS.map(([key, label]) => (
+                {VISIBILITY_MENU_ITEMS.filter(
+                    ([key]) =>
+                        desktop || (key !== 'vrchat' && key !== 'steamvr')
+                ).map(([key, label]) => (
                     <ContextMenuCheckboxItem
                         key={key}
                         checked={Boolean(visibility[key])}

@@ -82,6 +82,20 @@ export default defineConfig(({ mode }) => {
     return {
         base: '',
         plugins: [
+            {
+                name: 'vrcx-0-remote-web-entry',
+                transformIndexHtml: {
+                    order: 'pre',
+                    handler(html) {
+                        return mode === 'remote-web'
+                            ? html.replace(
+                                  '/src/main.js',
+                                  '/src/platform/remote/webEntry.ts'
+                              )
+                            : html;
+                    }
+                }
+            },
             createReactDevtoolsStandalonePlugin(enableReactDevtoolsStandalone),
             react(),
             tailwindcss()

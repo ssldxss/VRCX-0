@@ -63,12 +63,17 @@ const SETTINGS_TAB_ICONS: Record<string, LucideIcon> = {
     feedback: MessageSquareIcon
 };
 
-const MemoSettingsSystemTab = memo(SettingsSystemTab);
+const MemoSettingsSystemTab =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : memo(SettingsSystemTab);
 const MemoSettingsInterfaceTab = memo(SettingsInterfaceTab);
 const MemoSettingsSocialTab = memo(SettingsSocialTab);
 const MemoSettingsNotificationsTab = memo(SettingsNotificationsTab);
-const MemoSettingsVrTab = memo(SettingsVrTab);
-const MemoSettingsMediaTab = memo(SettingsMediaTab);
+const MemoSettingsVrTab =
+    import.meta.env.MODE === 'remote-web' ? () => null : memo(SettingsVrTab);
+const MemoSettingsMediaTab =
+    import.meta.env.MODE === 'remote-web' ? () => null : memo(SettingsMediaTab);
 const MemoSettingsAiTab = memo(SettingsAiTab);
 const MemoSettingsIntegrationsTab = memo(SettingsIntegrationsTab);
 const MemoSettingsAdvancedTab = memo(SettingsAdvancedTab);
@@ -194,12 +199,18 @@ function SettingsPageContent() {
                     )}
                 >
                     <SettingsTabsVisibilityContext value={tabsVisibility}>
-                        <MemoSettingsSystemTab />
+                        {import.meta.env.MODE !== 'remote-web' ? (
+                            <MemoSettingsSystemTab />
+                        ) : null}
                         <MemoSettingsInterfaceTab />
                         <MemoSettingsSocialTab />
                         <MemoSettingsNotificationsTab />
-                        <MemoSettingsVrTab />
-                        <MemoSettingsMediaTab />
+                        {import.meta.env.MODE !== 'remote-web' ? (
+                            <>
+                                <MemoSettingsVrTab />
+                                <MemoSettingsMediaTab />
+                            </>
+                        ) : null}
                         <MemoSettingsAiTab active={activeTab === 'ai'} />
                         <MemoSettingsIntegrationsTab />
                         <MemoSettingsAdvancedTab />

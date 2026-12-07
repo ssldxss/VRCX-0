@@ -284,7 +284,7 @@ fn start_game_companion(app: &tauri::AppHandle, client: Client) {
                                         ) {
                                             state
                                                 .runtime_host()
-                                                .deliver_remote_hmd_notification(delivery);
+                                                .deliver_remote_desktop_notification(delivery);
                                         }
                                     }
                                 }
