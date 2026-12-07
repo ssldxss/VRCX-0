@@ -123,3 +123,44 @@ it('keeps a connection within the tab when remembering is disabled', async () =>
     expect(newTab.ui.getByLabelText('Remote server access token')).toBeTruthy();
     expect(fetchRemote).toHaveBeenCalledTimes(2);
 });
+
+it('reports progress for the selected file and preserves the server failure reason', async () => {
+    fetchRemote.mockImplementation(async (path) => {
+        if (path.endsWith('events')) return ready();
+        return Response.json(
+            { error: 'Database exceeds the upload limit' },
+            {
+                status: 400
+            }
+        );
+    });
+    const first = await launchBrowser();
+    await submitToken(first.ui, token);
+    await first.connecting;
+
+    class Upload extends EventTarget {
+        upload = new EventTarget();
+        status = 400;
+        response = { error: 'Database exceeds the upload limit' };
+        open = vi.fn();
+        setRequestHeader = vi.fn();
+        send(file: File) {
+            this.upload.dispatchEvent(
+                new ProgressEvent('progress', {
+                    lengthComputable: true,
+                    loaded: 1,
+                    total: file.size
+                })
+            );
+            this.dispatchEvent(new Event('load'));
+        }
+    }
+    vi.stubGlobal('XMLHttpRequest', Upload);
+    const { uploadRemoteImport } = await import('./session');
+    const progress = vi.fn();
+    const file = new File(['12'], 'VRCX.sqlite3');
+    await expect(
+        uploadRemoteImport('profile', file, progress)
+    ).rejects.toContain('Database exceeds the upload limit');
+    expect(progress.mock.calls).toEqual([[0], [50]]);
+});

@@ -1,5 +1,12 @@
 import type { ConfigReadEntry } from '@/platform/tauri/bindings';
 
+const overlayDeliveryConfig = new Set([
+    'overlaytoast',
+    'imagenotifications',
+    'notificationopacity',
+    'notificationtimeout'
+]);
+
 const deviceConfig = new Set([
     'applanguage',
     'startatwindowsstartup',
@@ -48,9 +55,22 @@ export function isDeviceConfig(key: string) {
     const bareKey = deviceConfigKey(key).slice('config:vrcx_'.length);
     return (
         deviceConfig.has(bareKey) ||
+        overlayDeliveryConfig.has(bareKey) ||
         /^(wristoverlay|hmdnotification|desktopnotification|desktopwidget|notificationtts|discord|screenshot|customfont|saveinstance|cropinstance|autodeleteprints|autodeleteoldprints|backgroundimage|officialbackground|communitytheme|statusbar|toolsquickaccess|toolsrecent|customnavmenu)/.test(
             bareKey
         )
+    );
+}
+
+export function missingDesktopOverlayConfig(
+    shared: ConfigReadEntry[],
+    local: ConfigReadEntry[]
+) {
+    const localKeys = new Set(local.map(({ key }) => key));
+    return shared.filter(
+        ({ key }) =>
+            overlayDeliveryConfig.has(key.slice('config:vrcx_'.length)) &&
+            !localKeys.has(key)
     );
 }
 

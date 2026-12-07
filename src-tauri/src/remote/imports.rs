@@ -24,7 +24,8 @@ use vrcx_0_persistence::DatabaseService;
 
 use crate::state::AppState;
 
-const LOG_LIMIT: usize = 64 * 1024 * 1024;
+const LOG_LIMIT: usize = 256 * 1024 * 1024;
+const LOG_STAGING_LIMIT: usize = 512 * 1024 * 1024;
 const PROFILE_LIMIT: usize = 512 * 1024 * 1024;
 const STAGING_TTL: Duration = Duration::from_secs(30 * 60);
 
@@ -143,8 +144,11 @@ impl ImportStaging {
         {
             let mut logs = self.logs.lock().expect("log upload staging lock");
             let total: usize = logs.values().map(|file| file.bytes).sum();
-            if logs.len() >= 32 || total + file.bytes > 256 * 1024 * 1024 {
-                return Err("Too many staged game logs. Try selecting fewer files.".into());
+            if logs.len() >= 32 || total + file.bytes > LOG_STAGING_LIMIT {
+                return Err(format!(
+                    "Staged game logs are limited to 32 files and {} MiB total. Try selecting fewer files.",
+                    LOG_STAGING_LIMIT / 1024 / 1024
+                ));
             }
             logs.insert(id.clone(), Arc::new(file));
         }
@@ -273,4 +277,28 @@ async fn stage_file(name: &str, body: Body, limit: usize) -> Result<StagedFile, 
         bytes,
         created_at: Instant::now(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Bytes;
+    use std::convert::Infallible;
+
+    #[tokio::test]
+    async fn stages_game_logs_larger_than_64_mib() {
+        let chunk = Bytes::from(vec![b'\n'; 1024 * 1024]);
+        let chunks =
+            futures_util::stream::iter((0..65).map(move |_| Ok::<_, Infallible>(chunk.clone())));
+
+        let file = stage_file("output_log.txt", Body::from_stream(chunks), LOG_LIMIT)
+            .await
+            .unwrap();
+
+        assert_eq!(file.bytes, 65 * 1024 * 1024);
+        assert_eq!(
+            tokio::fs::metadata(file.path).await.unwrap().len(),
+            file.bytes as u64
+        );
+    }
 }

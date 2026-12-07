@@ -695,6 +695,8 @@
         "qr_requires_update": "Update the recorder to sign in with a QR code."
     },
     "common": {
+        "file_upload_progress": "Uploading files · {percent}%",
+        "file_upload_processing": "Upload complete. The server is checking the files.",
         "no_data": "No data",
         "no_matching_records": "No matching records",
         "actions": {

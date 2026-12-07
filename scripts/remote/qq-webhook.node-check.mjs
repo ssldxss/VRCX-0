@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 
@@ -13,16 +16,12 @@ const invite = {
     message: '加入我的世界'
 };
 
-test('VRChat webhook retries send one QQ message even with no client connected', async () => {
-    const db = new DatabaseSync(':memory:');
-    const sent = [];
+async function withWebhook(database, send, check) {
+    const db = new DatabaseSync(database);
     const server = createQqWebhook({
         db,
         secret,
-        send: async (text) => {
-            sent.push(text);
-            return { ok: true };
-        }
+        send
     });
     try {
         server.listen(0, '127.0.0.1');
@@ -34,14 +33,34 @@ test('VRChat webhook retries send one QQ message even with no client connected',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify(data)
             });
-        const results = await Promise.all([post(invite), post(invite)]);
-        assert.deepEqual(
-            results.map(({ status }) => status),
-            [204, 204]
-        );
-        assert.deepEqual(sent, ['邀请\n加入我的世界']);
+        await check(post);
     } finally {
         await new Promise((resolve) => server.close(resolve));
         db.close();
+    }
+}
+
+test('VRChat webhook retries send one QQ message even across a relay restart', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'vrcx-qq-test-'));
+    const database = join(directory, 'deliveries.db');
+    const sent = [];
+    const send = async (text) => {
+        sent.push(text);
+        return { ok: true };
+    };
+    try {
+        await withWebhook(database, send, async (post) => {
+            const responses = await Promise.all([post(invite), post(invite)]);
+            assert.deepEqual(
+                responses.map(({ status }) => status),
+                [204, 204]
+            );
+        });
+        await withWebhook(database, send, async (post) => {
+            assert.equal((await post(invite)).status, 204);
+        });
+        assert.deepEqual(sent, ['邀请\n加入我的世界']);
+    } finally {
+        await rm(directory, { recursive: true, force: true });
     }
 });

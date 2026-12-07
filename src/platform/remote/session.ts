@@ -7,7 +7,8 @@ import type {
 import {
     isDeviceConfig,
     isDeviceStorage,
-    mergeDeviceConfig
+    mergeDeviceConfig,
+    missingDesktopOverlayConfig
 } from './localSettings';
 import {
     connectRemoteTransport,
@@ -24,7 +25,11 @@ export interface RemoteFrontendPlatform {
     capabilities(): HostCapabilities | Promise<HostCapabilities>;
     local: Invoke;
     command<T>(server: Invoke, command: string, args?: unknown): Promise<T>;
-    upload(kind: ImportKind, file: File | string): Promise<unknown>;
+    upload(
+        kind: ImportKind,
+        file: File | string,
+        onProgress?: (percent: number) => void
+    ): Promise<unknown>;
     acceptsRemoteEvent(event: RemoteEvent): boolean;
     forgetConnection?(): void | Promise<void>;
 }
@@ -72,10 +77,13 @@ export function isRemoteBrowser(): boolean {
 
 export async function uploadRemoteImport<T>(
     kind: ImportKind,
-    file: File | string
+    file: File | string,
+    onProgress?: (percent: number) => void
 ): Promise<T> {
     if (!session) throw new Error('Remote backend is unavailable');
-    return commandResponse(await session.platform.upload(kind, file));
+    return commandResponse(
+        await session.platform.upload(kind, file, onProgress)
+    );
 }
 
 export async function forgetRemoteConnection() {
@@ -129,6 +137,25 @@ export async function invokeRemote<T>(
                 platform.capabilities(),
                 local<ConfigReadEntry[]>('app__config_list_values')
             ]);
+            if (platform.kind === 'desktop') {
+                const saved = missingDesktopOverlayConfig(
+                    snapshot.configEntries,
+                    entries
+                );
+                if (saved.length) {
+                    try {
+                        await local('app__config_set_values', {
+                            entries: saved
+                        });
+                        entries.push(...saved);
+                    } catch (error) {
+                        console.warn(
+                            'Could not copy device notification settings:',
+                            error
+                        );
+                    }
+                }
+            }
             snapshot.hostCapabilities = capabilities;
             snapshot.configEntries = mergeDeviceConfig(
                 snapshot.configEntries,

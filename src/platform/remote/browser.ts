@@ -126,31 +126,59 @@ function browserConnection(token: string): RemoteFrontendPlatform {
             forgetToken(token);
             location.reload();
         },
-        async upload(kind, file) {
+        async upload(kind, file, onProgress) {
             if (typeof file === 'string')
                 throw new Error('Choose a file in the browser');
             const query = new URLSearchParams({ name: file.name });
-            const response = await fetch(
-                `${REMOTE_PREFIX}import/${kind}?${query}`,
-                {
-                    method: 'POST',
-                    headers: { Authorization: `Bearer ${token}` },
-                    cache: 'no-store',
-                    credentials: 'omit',
-                    body: file,
-                    signal: AbortSignal.timeout(300_000)
-                }
-            );
-            if (response.status === 401)
-                throw new RemoteUnauthenticated('Access token rejected');
-            if (
-                !response.headers
-                    .get('content-type')
-                    ?.includes('application/json')
-            ) {
-                throw new Error(`Upload failed (HTTP ${response.status})`);
-            }
-            return response.json();
+            return new Promise((resolve, reject) => {
+                const request = new XMLHttpRequest();
+                request.open('POST', `${REMOTE_PREFIX}import/${kind}?${query}`);
+                request.setRequestHeader('Authorization', `Bearer ${token}`);
+                request.responseType = 'json';
+                request.timeout = 300_000;
+                request.upload.addEventListener('progress', (event) => {
+                    if (event.lengthComputable && event.total > 0) {
+                        onProgress?.(
+                            Math.floor((100 * event.loaded) / event.total)
+                        );
+                    }
+                });
+                request.upload.addEventListener('load', () =>
+                    onProgress?.(100)
+                );
+                request.addEventListener('load', () => {
+                    if (request.status === 401) {
+                        reject(
+                            new RemoteUnauthenticated('Access token rejected')
+                        );
+                    } else if (
+                        request.response &&
+                        typeof request.response === 'object'
+                    ) {
+                        resolve(request.response);
+                    } else {
+                        reject(
+                            new Error(`Upload failed (HTTP ${request.status})`)
+                        );
+                    }
+                });
+                request.addEventListener('error', () => {
+                    reject(
+                        new Error(
+                            'Connection to the server was lost during upload'
+                        )
+                    );
+                });
+                request.addEventListener('timeout', () => {
+                    reject(
+                        new Error(
+                            'The server did not finish processing the file in time'
+                        )
+                    );
+                });
+                onProgress?.(0);
+                request.send(file);
+            });
         }
     };
 }

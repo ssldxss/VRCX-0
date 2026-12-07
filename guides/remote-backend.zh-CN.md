@@ -66,6 +66,8 @@ Windows 保留本机启动游戏、进程检测、VRChat 日志读取、配置�
 
 在网页的「设置 → 高级 → 导入与恢复」点击选择文件。可上传 VRChat 的 `.txt` 日志和 VRCX-0 生成的 `.vrcx0backup` 备份。如选择 `VRCX-0.sqlite3`，请先退出原版 VRCX-0，让数据库完成写入。Windows 使用系统对话框选择数据库时会自动生成包含已提交写入的 SQLite 快照。确认恢复会替换服务器数据库并重启服务。日志导入会补录历史。
 
+网页会显示上传百分比、服务端处理状态和导入结果。每份日志最多 256 MiB，每次最多暂存 32 份且共计 512 MiB。数据库上传上限为 512 MiB。导入经过反向代理时，也要允许相应的请求体大小和上传时间。
+
 Windows 的「从旧版 VRCX 导入」会自动查找旧版 VRCX 的数据库，以 SQLite 快照上传。网页也可以选取已退出旧版 VRCX 后复制的 `VRCX.sqlite3`。服务器先升级临时副本，再通过同一个确认窗口恢复数据库。原版 VRCX-0 的浏览记录和近期好友动态应从原版 VRCX-0 的备份或数据库恢复。
 
 网页隐藏系统、VR、本机媒体和其他依赖游戏电脑的设置。Windows 将托盘、窗口、VR 显示等设置写入本机配置。外观等浏览器可用的本机偏好保存在各自客户端。好友、历史、通知规则和 Webhook 继续由服务器统一管理。
@@ -92,6 +94,8 @@ node scripts/remote/qq-webhook.mjs
 npm test -- src/platform/remote
 node --test scripts/remote/qq-webhook.node-check.mjs
 cargo test -p vrcx-0-composition --test headless_notification_webhook
+cargo test --no-default-features -p vrcx-0 --lib remote::logs
+cargo test -p vrcx-0-application-realtime ws_trace_replay_matches_golden
 VRCX_REMOTE_URL=http://127.0.0.1:8789 node scripts/remote/smoke.mjs
 ```
 

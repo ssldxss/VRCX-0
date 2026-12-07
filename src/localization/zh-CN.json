@@ -694,6 +694,8 @@
         "qr_requires_update": "更新记录端后可以使用扫码登录。"
     },
     "common": {
+        "file_upload_progress": "正在上传文件 · {percent}%",
+        "file_upload_processing": "上传完成，服务器正在检查文件。",
         "no_data": "这里空空如也~",
         "no_matching_records": "无匹配记录",
         "actions": {

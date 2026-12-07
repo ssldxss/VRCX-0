@@ -92,6 +92,34 @@ it('writes Windows VR display settings to the local host and keeps shared rules 
     });
 });
 
+it('writes overlay delivery appearance and timing to Windows alone', async () => {
+    invoke.mockImplementation(async (command, args) => {
+        if (command !== 'remote__request') return true;
+        if (args.path === 'events') {
+            return { cursor: { epoch: 'server', sequence: 0 }, events: [] };
+        }
+        return { ok: null };
+    });
+    const { initializeDesktopFrontend } = await import('./desktop');
+    const { invokeRemote } = await import('./session');
+    await initializeDesktopFrontend(document.createElement('div'));
+    const entries = [
+        { key: 'overlayToast', value: 'Always' },
+        { key: 'imageNotifications', value: 'false' },
+        { key: 'notificationOpacity', value: '65' },
+        { key: 'notificationTimeout', value: '4500' }
+    ];
+    await invokeRemote('app__config_set_values', { entries });
+    expect(invoke).toHaveBeenCalledWith('app__config_set_values', { entries });
+    expect(invoke.mock.calls).not.toContainEqual([
+        'remote__request',
+        {
+            path: 'rpc',
+            body: { command: 'app__config_set_values', args: { entries } }
+        }
+    ]);
+});
+
 it('keeps the original VRChat config, cache, registry and log calls on Windows', async () => {
     invoke.mockImplementation(async (command, args) => {
         if (command === 'remote__enabled' || command === 'remote__connect') {

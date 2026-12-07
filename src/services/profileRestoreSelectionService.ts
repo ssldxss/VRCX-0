@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { pickBrowserImportFiles } from '@/platform/remote/importFiles';
 import {
     isRemoteBrowser,
@@ -52,12 +53,14 @@ export async function selectProfileBackupToRestore(
             return false;
         }
 
-        useProfileBackupStore.getState().beginRestoreValidation();
+        const store = useProfileBackupStore.getState();
+        store.beginRestoreValidation();
         try {
             const outcome = isRemoteFrontend()
                 ? await uploadRemoteImport<ProfileRestoreValidationOutcome>(
                       'profile',
-                      selected
+                      selected,
+                      store.setRestoreUploadPercent
                   )
                 : await validateProfileRestore(selected as string);
             if (!outcome.validation) {
@@ -76,11 +79,12 @@ export async function selectProfileBackupToRestore(
                 .getState()
                 .showRestoreConfirmation(outcome.validation);
             return true;
-        } catch {
+        } catch (error) {
             useProfileBackupStore.getState().closeRestoreFlow();
             toast.add({
                 type: 'error',
-                title: i18n.t('profile_backup.restore_validation_failed')
+                title: i18n.t('profile_backup.restore_validation_failed'),
+                description: userFacingErrorMessage(error)
             });
             return false;
         }
