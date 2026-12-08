@@ -283,7 +283,11 @@ async fn stage_file(name: &str, body: Body, limit: usize) -> Result<StagedFile, 
 mod tests {
     use super::*;
     use axum::body::Bytes;
+    use serde_json::json;
     use std::convert::Infallible;
+    use vrcx_0_application_core::{DiscardTaskExecutor, NoopUpdaterPort};
+    use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
+    use vrcx_0_platform::app_paths::{AppDataDirResolution, AppDataDirSource};
 
     #[tokio::test]
     async fn stages_game_logs_larger_than_64_mib() {
@@ -300,5 +304,65 @@ mod tests {
             tokio::fs::metadata(file.path).await.unwrap().len(),
             file.bytes as u64
         );
+    }
+
+    #[tokio::test]
+    async fn confirmed_log_upload_appears_once_in_shared_room_history() {
+        crate::bootstrap::init_tls_crypto_provider();
+        let profile = tempfile::tempdir().unwrap();
+        let state = AppState::new(
+            AppDataDirResolution {
+                current_dir: profile.path().to_owned(),
+                default_dir: profile.path().to_owned(),
+                persisted_dir: None,
+                cli_dir: Some(profile.path().to_owned()),
+                source: AppDataDirSource::Cli,
+            },
+            None,
+            Arc::new(NoopUpdaterPort),
+            Arc::new(DiscardTaskExecutor),
+        )
+        .unwrap();
+        let host = state.runtime_host();
+        host.establish_remote_test_identity("usr_test");
+        let staging = ImportStaging::new();
+        let log = concat!(
+            "2026.06.21 22:00:00 Debug      -  User Authenticated: Me (usr_test)\n",
+            "2026.06.21 22:10:00 Log        -  [Behaviour] Entering Room: Rooftop\n",
+            "2026.06.21 22:10:05 Log        -  [Behaviour] Joining wrld_abc:123\n",
+            "2026.06.21 22:20:01 Log        -  [Behaviour] OnLeftRoom\n",
+        );
+
+        for expected in [1, 0] {
+            let preview = staging
+                .upload(
+                    &state,
+                    "log",
+                    "output_log_2026-06-21_22-00-00.txt",
+                    Body::from(log),
+                )
+                .await
+                .unwrap();
+            assert_eq!(preview["status"], "ready");
+            let inserted = staging
+                .import_logs(
+                    &state,
+                    json!({
+                        "paths": [preview["path"]],
+                        "consent": { "unverifiedAccount": false, "accountMismatch": false }
+                    }),
+                )
+                .await
+                .unwrap();
+            assert_eq!(inserted[0]["imported"], true);
+            assert_eq!(inserted[0]["insertedCount"], expected);
+        }
+
+        match host.local_data().game_log_query(GameLogQuery::VisitCount {
+            world_id: "wrld_abc".into(),
+        }) {
+            Ok(GameLogQueryOutput::VisitCount(output)) => assert_eq!(output.visit_count, 1),
+            output => panic!("Expected shared room history, got {output:?}"),
+        }
     }
 }
