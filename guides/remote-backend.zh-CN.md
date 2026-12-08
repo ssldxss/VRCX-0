@@ -90,6 +90,8 @@ node scripts/remote/qq-webhook.mjs
 
 从远程界面打开原有通知设置，选择通用 Webhook，地址填写 `http://127.0.0.1:8790/<VRCX_QQ_WEBHOOK_TOKEN>`。如自定义了负载字段，保留 `eventId`、`event`、`title`、`message`。在 Webhook 的筛选设置勾选上线、下线、位置、状态、邀请、戳一戳和群组公告，按收藏好友分组选定联系人，按群组规则设置公告。转发器使用 `eventId` 持久去重。QQ 发送失败时，Webhook 投递面板会记录故障。主动消息接口缺少幂等键，为避免结果不明时重复投递，转发器每个 `eventId` 最多发起一次 QQ 发送尝试。
 
+点击「发送测试 Webhook」可验证绑定的 QQ 是否收到消息。使用自定义负载时也要保留 `timestamp`，测试消息用它去重。
+
 ## 测试与跟进上游
 
 ```bash

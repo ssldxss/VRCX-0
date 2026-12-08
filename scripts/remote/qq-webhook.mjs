@@ -15,7 +15,8 @@ const supported = new Set([
     'inviteResponse',
     'requestInviteResponse',
     'boop',
-    'group.announcement'
+    'group.announcement',
+    'test'
 ]);
 
 async function readJson(request) {
@@ -82,14 +83,25 @@ export function createQqWebhook({ db, secret, send }) {
             return;
         }
         try {
-            const { eventId, event, title, message } = await readJson(request);
+            const { eventId, event, title, message, timestamp } =
+                await readJson(request);
+            if (typeof event !== 'string' || !event) {
+                response.writeHead(400).end();
+                return;
+            }
             if (!supported.has(event)) {
                 response.writeHead(204).end();
                 return;
             }
+            // The upstream test payload supplies a timestamp instead of an event ID.
+            const deliveryId =
+                eventId ??
+                (event === 'test' && typeof timestamp === 'string' && timestamp
+                    ? `webhook-test:${timestamp}`
+                    : undefined);
             if (
-                typeof eventId !== 'string' ||
-                !eventId ||
+                typeof deliveryId !== 'string' ||
+                !deliveryId ||
                 typeof title !== 'string' ||
                 typeof message !== 'string'
             ) {
@@ -97,7 +109,7 @@ export function createQqWebhook({ db, secret, send }) {
                 return;
             }
             response
-                .writeHead(await deliver(eventId, `${title}\n${message}`))
+                .writeHead(await deliver(deliveryId, `${title}\n${message}`))
                 .end();
         } catch (error) {
             console.error('QQ webhook:', error.message);

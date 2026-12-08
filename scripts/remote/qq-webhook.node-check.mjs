@@ -64,3 +64,37 @@ test('VRChat webhook retries send one QQ message even across a relay restart', a
         await rm(directory, { recursive: true, force: true });
     }
 });
+
+test('the VRCX-0 test webhook reaches QQ and a retry of that test is deduplicated', async () => {
+    const message = {
+        event: 'test',
+        title: 'VRCX-0 webhook test',
+        message: 'Webhook delivery is configured.',
+        timestamp: '2026-12-08T10:00:00Z'
+    };
+    const sent = [];
+    await withWebhook(
+        ':memory:',
+        async (text) => {
+            sent.push(text);
+            return { ok: true };
+        },
+        async (post) => {
+            assert.equal((await post(message)).status, 204);
+            assert.equal((await post(message)).status, 204);
+            assert.equal(
+                (
+                    await post({
+                        ...message,
+                        timestamp: '2026-12-08T10:00:01Z'
+                    })
+                ).status,
+                204
+            );
+        }
+    );
+    assert.deepEqual(sent, [
+        'VRCX-0 webhook test\nWebhook delivery is configured.',
+        'VRCX-0 webhook test\nWebhook delivery is configured.'
+    ]);
+});
