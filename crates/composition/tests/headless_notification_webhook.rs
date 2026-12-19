@@ -150,6 +150,7 @@ async fn headless_recent_notification_sends_one_webhook_and_deduplicates() {
         .unwrap_or_default();
     let payload: serde_json::Value = serde_json::from_str(body).unwrap();
     assert_eq!(payload["event"], "invite");
+    assert!(payload["eventId"].as_str().is_some_and(|id| !id.is_empty()));
     assert_eq!(payload["user"]["id"], "usr_sender");
     let delivery_status = state.desktop_assembly().webhook_delivery_snapshot();
     let last_success = delivery_status.notification.last_success.unwrap();

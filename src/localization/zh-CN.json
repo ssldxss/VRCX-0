@@ -468,6 +468,8 @@
         "backup_now_confirm": "创建备份",
         "restore": "恢复数据",
         "restore_description": "选择要恢复的 VRCX-0 备份文件，VRCX-0 会先检查再重启。",
+        "remote_restore_description": "选择 VRCX-0 的 .vrcx0backup 备份或 VRCX-0.sqlite3 数据库。确认后将替换服务器数据库。",
+        "remote_restore_browser_description": "请选择 VRCX-0 生成的 .vrcx0backup 备份。若上传 VRCX-0.sqlite3，请先退出原版 VRCX-0，再选择数据库文件。确认后将替换服务器数据库。",
         "restore_from_backup": "从备份恢复",
         "file_filter": "VRCX-0 备份",
         "automatic_running": "正在自动备份",
@@ -700,6 +702,8 @@
         "qr_requires_update": "更新记录端后可以使用扫码登录。"
     },
     "common": {
+        "file_upload_progress": "正在上传文件 · {percent}%",
+        "file_upload_processing": "上传完成，服务器正在检查文件。",
         "no_data": "这里空空如也~",
         "no_matching_records": "无匹配记录",
         "actions": {
@@ -1132,6 +1136,7 @@
         "settings": "设置",
         "check_updates": "检查更新",
         "restart": "重启 VRCX-0",
+        "forget_remote_connection": "忘记服务器连接",
         "start_background_mode": "切换到后台模式",
         "logout": "退出登录",
         "quit": "退出 VRCX-0",
@@ -3697,6 +3702,7 @@
                         "fields_disabled_note": "只有启用 Webhook 投递且载荷格式为通用 JSON 时，才能编辑字段选择。",
                         "field_option_version": "version",
                         "field_option_event": "event",
+                        "field_option_event_id": "事件 ID",
                         "field_option_category": "category",
                         "field_option_title": "title",
                         "field_option_message": "message",
@@ -3800,6 +3806,8 @@
                     "import_recovery": {
                         "header": "导入与恢复",
                         "import_from_vrcx": "从 VRCX 导入",
+                        "import_from_legacy_vrcx": "从旧版 VRCX 导入",
+                        "remote_legacy_description": "自动查找旧版 VRCX 的 VRCX.sqlite3。原版 VRCX-0 的数据请通过下方的「恢复数据」选取。",
                         "description": "使用默认 VRCX 数据文件夹中的数据替换当前 VRCX-0 配置和数据库。",
                         "review": "检查导入内容",
                         "game_log": {
@@ -3979,6 +3987,7 @@
                         "legacy_migration_description": "用固定的 VRCX 数据文件夹中的数据替换当前 VRCX-0 配置和数据库。",
                         "legacy_migration_confirm_title": "用 VRCX 数据替换 VRCX-0 数据？",
                         "legacy_migration_confirm_description": "将删除当前 VRCX-0 的设置和本地数据库，替换为以下位置的数据：\n{path}\n\nVRCX-0 会重启以完成迁移，原版 VRCX 的数据不会被改动。",
+                        "legacy_migration_remote_description": "将以下位置的原版 VRCX 数据库复制并上传到服务器：\n{path}\n\n服务器校验后会请你确认是否替换其数据库。",
                         "legacy_migration_confirm": "迁移并重启",
                         "legacy_migration_not_available": "未找到支持的 VRCX 数据库。",
                         "legacy_migration_restart_manually": "已准备好迁移，重启 VRCX-0 以完成迁移。",

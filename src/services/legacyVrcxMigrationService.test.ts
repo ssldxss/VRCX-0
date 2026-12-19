@@ -10,6 +10,15 @@ vi.mock('@/platform/tauri/bindings', () => ({
     commands: commandMocks
 }));
 
+const remoteMocks = vi.hoisted(() => ({
+    isRemoteDesktop: vi.fn(),
+    invokeRemote: vi.fn()
+}));
+
+vi.mock('@/platform/remote/session', () => remoteMocks);
+
+import { useProfileBackupStore } from '@/state/profileBackupStore';
+
 import { promptLegacyVrcxForceMigration } from './legacyVrcxMigrationService';
 
 function createPromptOptions() {
@@ -30,12 +39,38 @@ function createPromptOptions() {
 describe('legacyVrcxMigrationService', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        useProfileBackupStore.getState().resetProfileBackupState();
         commandMocks.appGetLegacyVrcxForceMigrationStatus.mockResolvedValue({
             available: true,
             dbPath: 'C:/Users/Example/AppData/Roaming/VRCX/VRCX.sqlite3'
         });
         commandMocks.appIsLegacyVrcxRunning.mockResolvedValue(false);
         commandMocks.appRequestLegacyVrcxForceMigration.mockResolvedValue(true);
+    });
+
+    it('stages the Windows source and waits for server restore confirmation', async () => {
+        const options = createPromptOptions();
+        const validation = {
+            sourceFileName: 'VRCX.sqlite3',
+            stagedSha256: 'example'
+        };
+        options.confirm.mockResolvedValue({ ok: true });
+        remoteMocks.isRemoteDesktop.mockReturnValue(true);
+        remoteMocks.invokeRemote.mockResolvedValue({ validation });
+
+        await promptLegacyVrcxForceMigration(options);
+
+        expect(remoteMocks.invokeRemote).toHaveBeenCalledExactlyOnceWith(
+            'remote__stage_legacy_database',
+            { allowRunningLegacyVrcx: false }
+        );
+        expect(
+            commandMocks.appRequestLegacyVrcxForceMigration
+        ).not.toHaveBeenCalled();
+        expect(useProfileBackupStore.getState()).toMatchObject({
+            restoreFlow: 'confirm',
+            restoreValidation: validation
+        });
     });
 
     it('shows an error when the force-migration status command fails', async () => {

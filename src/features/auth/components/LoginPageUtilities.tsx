@@ -1,6 +1,7 @@
 import { ArchiveRestoreIcon, NetworkIcon, SettingsIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { isRemoteBrowser, isRemoteDesktop } from '@/platform/remote/session';
 import { Button } from '@/ui/shadcn/button';
 import {
     DropdownMenu,
@@ -14,6 +15,7 @@ type LoginPageUtilitiesProps = {
     disabled: boolean;
     isValidatingRestore: boolean;
     onOpenProxyDialog: () => void;
+    onMigrateLegacyVrcxData?: () => void;
     onRestoreProfileBackup: () => void;
 };
 
@@ -21,6 +23,7 @@ export function LoginPageUtilities({
     disabled,
     isValidatingRestore,
     onOpenProxyDialog,
+    onMigrateLegacyVrcxData,
     onRestoreProfileBackup
 }: LoginPageUtilitiesProps) {
     const { t } = useTranslation();
@@ -40,10 +43,23 @@ export function LoginPageUtilities({
                 }
             />
             <DropdownMenuContent align="end" className="w-auto">
-                <DropdownMenuItem onClick={onOpenProxyDialog}>
-                    <NetworkIcon />
-                    {t('view.login.proxy_settings')}
-                </DropdownMenuItem>
+                {!isRemoteBrowser() ? (
+                    <DropdownMenuItem onClick={onOpenProxyDialog}>
+                        <NetworkIcon />
+                        {t('view.login.proxy_settings')}
+                    </DropdownMenuItem>
+                ) : null}
+                {isRemoteDesktop() && onMigrateLegacyVrcxData ? (
+                    <DropdownMenuItem
+                        disabled={disabled || isValidatingRestore}
+                        onClick={onMigrateLegacyVrcxData}
+                    >
+                        <ArchiveRestoreIcon />
+                        {t(
+                            'view.settings.advanced.advanced.database_cleanup.legacy_migration'
+                        )}
+                    </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                     disabled={disabled || isValidatingRestore}
                     onClick={onRestoreProfileBackup}

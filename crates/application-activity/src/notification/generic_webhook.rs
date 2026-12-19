@@ -24,6 +24,7 @@ pub fn generic_webhook_payload(
     let payload = json!({
         "version": 1,
         "event": entry.kind,
+        "eventId": &entry.source_id,
         "category": entry.category,
         "title": &render.title,
         "message": &render.text,

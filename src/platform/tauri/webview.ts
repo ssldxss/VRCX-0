@@ -1,5 +1,6 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window';
 
+import { isRemoteBrowser } from '../remote/session';
 import { normalizePlatformError } from './errors';
 
 type WindowSizeInput = Parameters<TauriWindow['setSize']>[0];
@@ -112,11 +113,17 @@ async function loadCurrentWindow() {
 }
 
 export async function getCurrentWebviewWindow(): Promise<WebviewWindowLike> {
+    if (isRemoteBrowser()) {
+        return {};
+    }
     const getWindow = await loadCurrentWebviewWindow();
     return getWindow();
 }
 
 export async function getCurrentWindow(): Promise<WindowLike> {
+    if (isRemoteBrowser()) {
+        return {};
+    }
     const getWindow = await loadCurrentWindow();
     return getWindow();
 }
@@ -213,6 +220,9 @@ export async function focusWindow(): Promise<void> {
 }
 
 export async function flashWindow(): Promise<void> {
+    if (isRemoteBrowser()) {
+        return;
+    }
     const module = await loadWindowModule();
     const current: WindowLike = module.getCurrentWindow();
     if (current && typeof current.requestUserAttention === 'function') {
@@ -256,6 +266,9 @@ function toWindowWorkArea(monitor: {
 }
 
 export async function getWindowGeometry(): Promise<WindowGeometry | null> {
+    if (isRemoteBrowser()) {
+        return null;
+    }
     const module = await loadWindowModule();
     const current: WindowLike = module.getCurrentWindow();
     if (

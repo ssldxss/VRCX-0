@@ -468,6 +468,8 @@
         "backup_now": "Back up now",
         "backup_now_confirm": "Create backup",
         "restore": "Restore data",
+        "remote_restore_description": "Choose a .vrcx0backup archive or the VRCX-0.sqlite3 database. Confirming the restore replaces the server database.",
+        "remote_restore_browser_description": "Choose a .vrcx0backup archive created by VRCX-0. To upload VRCX-0.sqlite3, exit the original VRCX-0 app before selecting its database. Confirming the restore replaces the server database.",
         "restore_description": "Select a VRCX-0 backup file to restore. VRCX-0 will check it and restart.",
         "restore_from_backup": "Restore from backup",
         "file_filter": "VRCX-0 backups",
@@ -701,6 +703,8 @@
         "qr_requires_update": "Update the recorder to sign in with a QR code."
     },
     "common": {
+        "file_upload_progress": "Uploading files · {percent}%",
+        "file_upload_processing": "Upload complete. The server is checking the files.",
         "no_data": "No data",
         "no_matching_records": "No matching records",
         "actions": {
@@ -1133,6 +1137,7 @@
         "settings": "Settings",
         "check_updates": "Check for Updates",
         "restart": "Restart VRCX-0",
+        "forget_remote_connection": "Forget Server Connection",
         "start_background_mode": "Switch to Background Mode",
         "logout": "Sign Out",
         "quit": "Quit VRCX-0",
@@ -3707,6 +3712,7 @@
                         "fields_disabled_note": "Field selection is editable only when Webhook delivery is enabled and Payload Format is Generic JSON.",
                         "field_option_version": "version",
                         "field_option_event": "event",
+                        "field_option_event_id": "Event ID",
                         "field_option_category": "category",
                         "field_option_title": "title",
                         "field_option_message": "message",
@@ -3810,6 +3816,8 @@
                     "import_recovery": {
                         "header": "Import & recovery",
                         "import_from_vrcx": "Import from VRCX",
+                        "import_from_legacy_vrcx": "Import from legacy VRCX",
+                        "remote_legacy_description": "Finds VRCX.sqlite3 from legacy VRCX. To transfer data from the original VRCX-0 app, use Restore data below.",
                         "description": "Replace the current VRCX-0 configuration and database with data from the default VRCX data folder.",
                         "review": "Review import",
                         "game_log": {
@@ -3989,6 +3997,7 @@
                         "legacy_migration_description": "Replace the current VRCX-0 configuration and database with data from the fixed VRCX data folder.",
                         "legacy_migration_confirm_title": "Replace VRCX-0 data with VRCX data?",
                         "legacy_migration_confirm_description": "This deletes the current VRCX-0 settings and local database and replaces them with the data from:\n{path}\n\nVRCX-0 will restart to finish the migration. The original VRCX data will not be modified.",
+                        "legacy_migration_remote_description": "Upload a snapshot of the original VRCX database at:\n{path}\n\nThe server will validate it and ask you to confirm replacing its database.",
                         "legacy_migration_confirm": "Migrate and Restart",
                         "legacy_migration_not_available": "No supported VRCX database was found.",
                         "legacy_migration_restart_manually": "Migration is ready. Restart VRCX-0 to complete it.",

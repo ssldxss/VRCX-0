@@ -2,6 +2,8 @@ import { ChevronDownIcon } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 
 import { cn } from '@/lib/utils';
+import { isDesktopOnlySetting } from '@/platform/remote/localSettings';
+import { isRemoteBrowser } from '@/platform/remote/session';
 import { useNavigationCacheStore } from '@/state/navigationCacheStore';
 import { Card, CardContent, CardHeader } from '@/ui/shadcn/card';
 import {
@@ -39,6 +41,13 @@ export function SettingsCard({
     const setOpen = useNavigationCacheStore(
         (state) => state.setSettingsCardOpen
     );
+
+    if (
+        isRemoteBrowser() &&
+        isDesktopOnlySetting(cardId.split('.')[0], cardId)
+    ) {
+        return null;
+    }
 
     return (
         <Collapsible

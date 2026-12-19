@@ -145,6 +145,20 @@ impl PrivacyLockRuntime {
         self.lock_state().snapshot()
     }
 
+    /// Select the local lock record for the authenticated account.
+    pub fn set_active_user(&self, user_id: &str) {
+        let snapshot = {
+            let mut state = self.lock_state();
+            if state.user_id == user_id {
+                return;
+            }
+            state.user_id = user_id.to_owned();
+            state.bump()
+        };
+        self.event_bus.emit(snapshot.clone());
+        self.notify(&snapshot);
+    }
+
     pub fn add_observer(&self, observer: PrivacyLockObserver) {
         self.observers
             .lock()
@@ -434,21 +448,11 @@ async fn approved_user_id(client: &VrchatWebClient) -> std::result::Result<Strin
 
 impl RuntimeAuthScopeObserver for PrivacyLockRuntime {
     fn runtime_auth_scope_changed(&self, scope: &RuntimeAuthScopeSnapshot) {
-        let snapshot = {
-            let mut state = self.lock_state();
-            let user_id = if scope.active {
-                scope.current_user_id.clone()
-            } else {
-                String::new()
-            };
-            if state.user_id == user_id {
-                return;
-            }
-            state.user_id = user_id;
-            state.bump()
-        };
-        self.event_bus.emit(snapshot.clone());
-        self.notify(&snapshot);
+        self.set_active_user(if scope.active {
+            &scope.current_user_id
+        } else {
+            ""
+        });
     }
 }
 

@@ -6,7 +6,9 @@ use vrcx_0_application_activity::notification::{
     CachedNotificationUserImageResolver, NotificationDoNotDisturbSlot, NotificationRemoteFuture,
     NotificationResolver,
 };
-use vrcx_0_application_activity::{ActivityRouter, ActivitySink, ActivitySinkRegistry};
+use vrcx_0_application_activity::{
+    ActivityRouter, ActivitySink, ActivitySinkRegistry, ActivitySnapshot,
+};
 use vrcx_0_application_core::{
     ConfigStore, HostSessionRuntime, ImageCache, RuntimeAuthScope, RuntimeEventBus, TaskSupervisor,
     WebClient, WorldCache,
@@ -67,6 +69,7 @@ pub struct DesktopRuntimeServices {
     tasks: TaskSupervisor,
     event_bus: RuntimeEventBus,
     activity_router: ActivityRouter,
+    pub(crate) remote_wrist_activity: Mutex<Option<ActivitySnapshot>>,
     activity_sinks: ActivitySinkRegistry,
     notification_do_not_disturb: NotificationDoNotDisturbRuntime,
     game_isolation: GameIsolationRuntime,
@@ -165,6 +168,7 @@ impl DesktopRuntimeServices {
             tasks: deps.tasks,
             event_bus: deps.event_bus,
             activity_router: deps.activity_router,
+            remote_wrist_activity: Mutex::default(),
             activity_sinks: deps.activity_sinks,
             notification_do_not_disturb,
             game_isolation,
@@ -343,6 +347,14 @@ impl VrOverlayRuntimeServices for DesktopRuntimeServices {
 
     fn activity_router(&self) -> ActivityRouter {
         self.activity_router.clone()
+    }
+
+    fn wrist_activity_snapshot(&self) -> ActivitySnapshot {
+        self.remote_wrist_activity
+            .lock()
+            .ok()
+            .and_then(|snapshot| snapshot.clone())
+            .unwrap_or_else(|| self.activity_router.snapshot())
     }
 
     fn hmd_notifications_allowed(&self) -> bool {

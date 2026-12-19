@@ -4,13 +4,27 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rusqlite::backup::{Backup, StepResult};
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::Error;
 
 const PAGES_PER_STEP: i32 = 256;
 const PAUSE_BETWEEN_STEPS: Duration = Duration::from_millis(5);
 const MAX_STALL_DURATION: Duration = Duration::from_secs(30);
+
+/// Copy an existing database, including its committed WAL, to a fresh file.
+pub fn snapshot_database_file(
+    source_path: &Path,
+    destination_path: &Path,
+    on_progress: impl FnMut(u64, u64),
+) -> Result<(), Error> {
+    let source = Connection::open_with_flags(source_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(Error::sqlite)?;
+    source
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(Error::sqlite)?;
+    backup_connection_to_path(&source, destination_path, on_progress)
+}
 
 pub(crate) fn backup_connection_to_path(
     source: &Connection,
@@ -99,6 +113,33 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn database_file_snapshot_includes_committed_history_still_in_the_wal() {
+        let dir = TestDir::new();
+        let source_path = dir.path.join("source.sqlite3");
+        let destination_path = dir.path.join("upload.sqlite3");
+        let source = Connection::open(&source_path).unwrap();
+        source
+            .execute_batch(
+                "PRAGMA journal_mode = WAL;
+             PRAGMA wal_autocheckpoint = 0;
+             CREATE TABLE history (value TEXT);
+             PRAGMA wal_checkpoint(TRUNCATE);
+             INSERT INTO history VALUES ('latest visit');",
+            )
+            .unwrap();
+
+        snapshot_database_file(&source_path, &destination_path, |_, _| {}).unwrap();
+
+        let uploaded = Connection::open(&destination_path).unwrap();
+        let visit: String = uploaded
+            .query_row("SELECT value FROM history", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(visit, "latest visit");
+        let wal = std::fs::metadata(source_path.with_extension("sqlite3-wal")).unwrap();
+        assert!(wal.len() > 0, "Source WAL was left untouched");
     }
 
     #[test]

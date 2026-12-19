@@ -140,6 +140,9 @@ export function ProfileBackupDialogs() {
     const restoreProgress = useProfileBackupStore(
         (state) => state.restoreProgress
     );
+    const restoreUploadPercent = useProfileBackupStore(
+        (state) => state.restoreUploadPercent
+    );
     const beginRestorePreparation = useProfileBackupStore(
         (state) => state.beginRestorePreparation
     );
@@ -257,6 +260,16 @@ export function ProfileBackupDialogs() {
                 </AlertDialogHeader>
                 {restoreFlow === 'confirm' && restoreValidation ? (
                     <RestoreMetadata validation={restoreValidation} />
+                ) : restoreUploadPercent !== null &&
+                  restoreUploadPercent < 100 ? (
+                    <div className="space-y-2 text-sm">
+                        <p aria-live="polite">
+                            {t('common.file_upload_progress', {
+                                percent: restoreUploadPercent
+                            })}
+                        </p>
+                        <Progress value={restoreUploadPercent} />
+                    </div>
                 ) : isBusy ? (
                     <RestoreProgressView
                         progress={restoreProgress}

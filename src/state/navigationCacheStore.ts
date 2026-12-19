@@ -6,6 +6,7 @@ import {
 } from '@tauri-apps/plugin-fs';
 import { create } from 'zustand';
 
+import { isRemoteBrowser } from '@/platform/remote/session';
 import { isRecord } from '@/shared/utils/record';
 
 const CACHE_FILE = 'navigation-state.json';
@@ -45,6 +46,10 @@ function persistNavigation(): void {
     });
     writeQueue = writeQueue
         .then(async () => {
+            if (isRemoteBrowser()) {
+                localStorage.setItem(CACHE_FILE, contents);
+                return;
+            }
             await mkdir('', {
                 baseDir: BaseDirectory.AppCache,
                 recursive: true
@@ -69,9 +74,11 @@ export const useNavigationCacheStore = create<NavigationCacheStore>(
             hydration ??= (async () => {
                 try {
                     const value: unknown = JSON.parse(
-                        await readTextFile(CACHE_FILE, {
-                            baseDir: BaseDirectory.AppCache
-                        })
+                        isRemoteBrowser()
+                            ? (localStorage.getItem(CACHE_FILE) ?? 'null')
+                            : await readTextFile(CACHE_FILE, {
+                                  baseDir: BaseDirectory.AppCache
+                              })
                     );
                     if (isRecord(value)) {
                         set({

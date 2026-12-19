@@ -203,7 +203,6 @@ fn flush_before_task_shutdown(state: &AppState) {
     let runtime_host = state.runtime_host();
     crate::bootstrap::block_on_runtime_task(async {
         runtime_host.shutdown_telemetry_flush().await;
-        runtime_host.leave_feed_logger().await;
     });
 }
 

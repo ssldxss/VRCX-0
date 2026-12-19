@@ -1,11 +1,9 @@
+use rusqlite::{Connection, OpenFlags};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-use rusqlite::{Connection, OpenFlags};
 
 use crate::config::{read_preserved_config, write_preserved_config};
-use crate::database::{backup_connection_to_path, remove_sidecars};
+use crate::database::{remove_sidecars, snapshot_database_file};
 use crate::legacy_vrcx::{LegacyVrcxDiscovery, LegacyVrcxSource};
 use crate::Error;
 pub use vrcx_0_contracts::{LegacyMigrationPaths, LegacyMigrationProgress};
@@ -256,11 +254,6 @@ fn copy_database_snapshot(
     to: &Path,
     on_progress: impl FnMut(u64, u64),
 ) -> Result<(), Error> {
-    let source = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(Error::sqlite)?;
-    source
-        .busy_timeout(Duration::from_secs(5))
-        .map_err(Error::sqlite)?;
     let file_name = to.file_name().ok_or_else(|| {
         Error::InvalidData(format!(
             "Legacy migration destination has no file name: {}",
@@ -279,7 +272,7 @@ fn copy_database_snapshot(
     }
     step(
         "copy database",
-        backup_connection_to_path(&source, &temporary, on_progress),
+        snapshot_database_file(from, &temporary, on_progress),
     )?;
     step("remove database sidecars", remove_sidecars(to))?;
     let replace_result = step(

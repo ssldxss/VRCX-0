@@ -5,6 +5,11 @@ import { useNavigate } from 'react-router';
 import { AboutVrcxDialog } from '@/components/about/AboutDialog';
 import { OpenSourceNoticeDialog } from '@/components/hosts/system-dialogs/OpenSourceNoticeDialog';
 import { cn } from '@/lib/utils';
+import {
+    forgetRemoteConnection,
+    isRemoteBrowser,
+    isRemoteFrontend
+} from '@/platform/remote/session';
 import { commands } from '@/platform/tauri/bindings';
 import { logoutFromReactShell } from '@/services/authExecutionService';
 import { startBackgroundModeForCurrentSession } from '@/services/backgroundModeService';
@@ -67,7 +72,9 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
     );
     const appVersion = formatReleaseDisplayVersion(VERSION || '') || '-';
     const buildBadgeLabel = getBuildBadgeLabel(t);
-    const developerToolsAvailable = isDeveloperToolsBuild();
+    const desktop = !isRemoteBrowser();
+    const standalone = !isRemoteFrontend();
+    const developerToolsAvailable = desktop && isDeveloperToolsBuild();
 
     async function runLogout() {
         try {
@@ -155,30 +162,51 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
                             >
                                 {t('app.routes.themes')}
                             </MenuItem>
-                            <MenuItem
-                                onClick={() =>
-                                    setSystemHostOpen('updaterOpen', true)
-                                }
-                            >
-                                {t('app_menu.check_updates')}
-                            </MenuItem>
-                            <MenuItem
-                                onClick={() => {
-                                    runRestartApplication();
-                                }}
-                            >
-                                {t('app_menu.restart')}
-                            </MenuItem>
-                            <MenuItem
-                                onClick={() => {
-                                    runStartBackgroundMode();
-                                }}
-                            >
-                                {t('app_menu.start_background_mode')}
-                            </MenuItem>
+                            {standalone ? (
+                                <MenuItem
+                                    onClick={() =>
+                                        setSystemHostOpen('updaterOpen', true)
+                                    }
+                                >
+                                    {t('app_menu.check_updates')}
+                                </MenuItem>
+                            ) : null}
+                            {desktop ? (
+                                <MenuItem
+                                    onClick={() => {
+                                        runRestartApplication();
+                                    }}
+                                >
+                                    {t('app_menu.restart')}
+                                </MenuItem>
+                            ) : null}
+                            {standalone ? (
+                                <MenuItem
+                                    onClick={() => {
+                                        runStartBackgroundMode();
+                                    }}
+                                >
+                                    {t('app_menu.start_background_mode')}
+                                </MenuItem>
+                            ) : null}
                         </MenubarGroup>
                         <MenubarSeparator />
                         <MenubarGroup>
+                            {standalone ? null : (
+                                <MenuItem
+                                    onClick={() => {
+                                        void forgetRemoteConnection().catch(
+                                            (error: unknown) =>
+                                                toast.add({
+                                                    type: 'error',
+                                                    title: String(error)
+                                                })
+                                        );
+                                    }}
+                                >
+                                    {t('app_menu.forget_remote_connection')}
+                                </MenuItem>
+                            )}
                             <MenuItem
                                 variant="destructive"
                                 onClick={() => {
@@ -187,13 +215,15 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
                             >
                                 {t('app_menu.logout')}
                             </MenuItem>
-                            <MenuItem
-                                onClick={() => {
-                                    exitApplication();
-                                }}
-                            >
-                                {t('app_menu.quit')}
-                            </MenuItem>
+                            {desktop ? (
+                                <MenuItem
+                                    onClick={() => {
+                                        exitApplication();
+                                    }}
+                                >
+                                    {t('app_menu.quit')}
+                                </MenuItem>
+                            ) : null}
                         </MenubarGroup>
                     </MenubarContent>
                 </MenubarMenu>

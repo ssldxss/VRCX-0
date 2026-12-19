@@ -51,6 +51,7 @@ type ProfileBackupStore = {
     restoreFlow: ProfileRestoreFlow;
     restoreValidation: ProfileRestoreValidation | null;
     restoreProgress: ProfileRestoreProgress | null;
+    restoreUploadPercent: number | null;
     lastRestoreProgressRevision: number;
     startupRestoreResult: ProfileRestoreResult | null;
     startupRestoreResultChecked: boolean;
@@ -60,6 +61,7 @@ type ProfileBackupStore = {
     applyStatus(status: ProfileBackupStatus): void;
     claimOutcomeNotification(revision: number): boolean;
     beginRestoreValidation(): void;
+    setRestoreUploadPercent(percent: number): void;
     showRestoreConfirmation(validation: ProfileRestoreValidation): void;
     beginRestorePreparation(): void;
     applyRestoreProgress(progress: ProfileRestoreProgress): void;
@@ -97,6 +99,7 @@ export const useProfileBackupStore = create<ProfileBackupStore>((set, get) => ({
     restoreFlow: 'idle',
     restoreValidation: null,
     restoreProgress: null,
+    restoreUploadPercent: null,
     lastRestoreProgressRevision: -1,
     startupRestoreResult: null,
     startupRestoreResultChecked: false,
@@ -126,14 +129,19 @@ export const useProfileBackupStore = create<ProfileBackupStore>((set, get) => ({
         set({
             restoreFlow: 'validating',
             restoreValidation: null,
-            restoreProgress: null
+            restoreProgress: null,
+            restoreUploadPercent: null
         });
+    },
+    setRestoreUploadPercent(restoreUploadPercent) {
+        set({ restoreUploadPercent });
     },
     showRestoreConfirmation(restoreValidation) {
         set({
             restoreFlow: 'confirm',
             restoreValidation,
-            restoreProgress: null
+            restoreProgress: null,
+            restoreUploadPercent: null
         });
     },
     beginRestorePreparation() {
@@ -158,7 +166,8 @@ export const useProfileBackupStore = create<ProfileBackupStore>((set, get) => ({
         set({
             restoreFlow: 'idle',
             restoreValidation: null,
-            restoreProgress: null
+            restoreProgress: null,
+            restoreUploadPercent: null
         });
     },
     beginStartupRestoreResultCheck() {
@@ -214,6 +223,7 @@ export const useProfileBackupStore = create<ProfileBackupStore>((set, get) => ({
             restoreFlow: 'idle',
             restoreValidation: null,
             restoreProgress: null,
+            restoreUploadPercent: null,
             lastRestoreProgressRevision: -1,
             startupRestoreResult: null,
             startupRestoreResultChecked: false,

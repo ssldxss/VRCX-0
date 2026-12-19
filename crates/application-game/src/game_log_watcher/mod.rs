@@ -14,9 +14,15 @@ pub struct GameLogScanCursor {
     pub(crate) context: crate::game_log_parser::LogContext,
     pub cutoff: String,
     pub rebuild: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_event_ms: Option<i64>,
 }
 
 impl GameLogScanCursor {
+    pub fn position(&self) -> u64 {
+        self.context.position
+    }
+
     pub fn authenticated_user(&self) -> Option<&crate::GameLogAuthenticatedUser> {
         self.context.authenticated_user.as_ref()
     }

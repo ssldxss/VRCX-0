@@ -38,6 +38,7 @@ import { Field } from '../SettingsField';
 const GENERIC_WEBHOOK_EXAMPLE = `{
   "version": 1,
   "event": "Online",
+  "eventId": "feed:example",
   "category": "favoriteMovement",
   "title": "Pizza",
   "message": "Pizza is now online",
@@ -70,6 +71,7 @@ const DISCORD_WEBHOOK_EXAMPLE = `{
 const WEBHOOK_FIELD_LABEL_KEYS: Record<string, string> = {
     version: 'field_option_version',
     event: 'field_option_event',
+    eventId: 'field_option_event_id',
     category: 'field_option_category',
     title: 'field_option_title',
     message: 'field_option_message',

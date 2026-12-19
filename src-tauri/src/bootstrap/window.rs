@@ -177,6 +177,11 @@ pub async fn start_background_mode_for_current_session(
     app: &tauri::AppHandle,
     state: &AppState,
 ) -> Result<BackendRuntimeSnapshot, AppError> {
+    if app.try_state::<crate::remote::Session>().is_some() {
+        return Err(crate::error::AppError::Custom(
+            "The remote server runs the backend continuously".into(),
+        ));
+    }
     cancel_background_delay(state);
     super::capture_background_resume_route(app, state);
     let snapshot = match state
@@ -279,11 +284,16 @@ pub(super) fn create_main_window(
     super::linux_rendering::resolve(app, &state);
     #[cfg(target_os = "windows")]
     {
-        let system_frame = state
-            .runtime_host()
-            .storage_get("VRCX_SystemWindowFrame")
-            .as_deref()
-            == Some("true");
+        let remote_client = app.try_state::<crate::remote::Session>().is_some();
+        let system_frame = !remote_client
+            && state
+                .runtime_host()
+                .storage_get("VRCX_SystemWindowFrame")
+                .as_deref()
+                == Some("true");
+        if remote_client {
+            builder = builder.decorations(false).title("VRCX-0 Remote");
+        }
         if !system_frame {
             builder = builder.transparent(true).shadow(false);
         }
@@ -518,6 +528,11 @@ pub(super) fn configure_tray(app: &tauri::App, state: &AppState) -> Result<(), t
 pub fn refresh_tray_menu(app: &tauri::AppHandle, state: &AppState) -> Result<(), tauri::Error> {
     if let Some(tray) = app.tray_by_id("main") {
         let labels = tray_labels(state);
+        if app.try_state::<crate::remote::Session>().is_some() {
+            let open = MenuItem::with_id(app, "tray-open", labels.open, true, None::<&str>)?;
+            let exit = MenuItem::with_id(app, "tray-exit", labels.exit, true, None::<&str>)?;
+            return tray.set_menu(Some(Menu::with_items(app, &[&open, &exit])?));
+        }
         let background_mode_active = is_background_mode_active(state);
         let community_theme_enabled = is_community_theme_enabled(state);
         let do_not_disturb = state.runtime_host().notification_do_not_disturb_snapshot();

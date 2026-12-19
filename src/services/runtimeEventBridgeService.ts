@@ -619,12 +619,6 @@ export async function bindRuntimeEvents(): Promise<() => void> {
             );
         }
     );
-    void hydrateRuntimeState(
-        'Failed to hydrate offline record status:',
-        async () => {
-            handleFeedLoggerHealthEvent(await commands.appFeedLoggerStatus());
-        }
-    );
     let combinedSnapshot: BackendRuntimeCombinedSnapshot | null = null;
     try {
         combinedSnapshot =

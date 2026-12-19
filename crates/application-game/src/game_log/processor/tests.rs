@@ -1504,6 +1504,7 @@ fn scan_job(
         events,
         origin: crate::GameLogEventOrigin::InitialScan,
         cursor: Box::new(crate::GameLogScanCursor {
+            latest_event_ms: None,
             file_created_at: None,
             start_position: position.saturating_sub(100),
             rebuild: false,
@@ -2167,6 +2168,7 @@ fn side_effect_events_without_history_rows_still_advance_the_restart_position() 
         events: replayed,
         origin: crate::GameLogEventOrigin::InitialScan,
         cursor: Box::new(crate::GameLogScanCursor {
+            latest_event_ms: None,
             file_created_at: None,
             start_position: resume_position,
             rebuild: false,

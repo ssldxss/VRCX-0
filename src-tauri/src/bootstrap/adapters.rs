@@ -37,12 +37,12 @@ use super::notification::{
 };
 
 #[derive(Clone)]
-struct TauriRuntimeEventSink {
+pub(super) struct TauriRuntimeEventSink {
     app_handle: tauri::AppHandle,
 }
 
 impl TauriRuntimeEventSink {
-    fn new(app_handle: tauri::AppHandle) -> Self {
+    pub(super) fn new(app_handle: tauri::AppHandle) -> Self {
         Self { app_handle }
     }
 }
@@ -384,6 +384,10 @@ pub(super) fn start_host_services(app: &tauri::AppHandle, state: &AppState) {
     state
         .runtime_host()
         .set_runtime_host_actions(TauriRuntimeHostActions::new(app.clone()));
+    if app.try_state::<crate::remote::Session>().is_some() {
+        state.runtime_host().start_desktop_services();
+        return;
+    }
     state.runtime_host().start_telemetry_runtime();
     state.runtime_host().start_data_services();
     state.runtime_host().start_game_services();

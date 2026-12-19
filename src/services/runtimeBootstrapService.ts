@@ -1,4 +1,5 @@
 import { normalizeLanguageCode } from '@/localization/locales';
+import { isRemoteFrontend } from '@/platform/remote/session';
 import type { RuntimeNotificationLevel } from '@/platform/tauri/bindings';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useShellStore } from '@/state/shellStore';
@@ -48,7 +49,9 @@ function createReactRuntimeStartPromise() {
         .then(() => bindRuntimeEvents())
         .then((cleanup) => {
             cleanups.push(cleanup ?? null);
-            cleanups.push(startRuntimeUpdateLoop());
+            if (!isRemoteFrontend()) {
+                cleanups.push(startRuntimeUpdateLoop());
+            }
             void hydrateVrcStatus();
             reactRuntimeCleanup = () => {
                 for (const entry of cleanups) {

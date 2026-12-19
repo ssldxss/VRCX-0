@@ -9,11 +9,14 @@ import {
     getEndpoint
 } from './tools-dialogs/toolsDialogUtils';
 
-const AppLauncherDialog = lazy(() =>
-    import('./tools-dialogs/AppLauncherDialog').then((module) => ({
-        default: module.AppLauncherDialog
-    }))
-);
+const AppLauncherDialog =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : lazy(() =>
+              import('./tools-dialogs/AppLauncherDialog').then((module) => ({
+                  default: module.AppLauncherDialog
+              }))
+          );
 const PresenceScheduleDialog = lazy(() =>
     import('./tools-dialogs/presence-automation/PresenceAutomationDialog').then(
         (module) => ({
@@ -81,14 +84,6 @@ const ProfileBackupDialog = lazy(() =>
     }))
 );
 
-const OfflineRecordDialog = lazy(() =>
-    import('./tools-dialogs/offline-record/OfflineRecordDialog').then(
-        (module) => ({
-            default: module.OfflineRecordDialog
-        })
-    )
-);
-
 export function ToolsDialogsHost() {
     const presenceScheduleOpen = useRuntimeStore(
         (state) => state.systemHosts.presenceScheduleOpen
@@ -132,23 +127,22 @@ export function ToolsDialogsHost() {
     const profileBackupOpen = useRuntimeStore(
         (state) => state.systemHosts.profileBackupOpen
     );
-    const offlineRecordOpen = useRuntimeStore(
-        (state) => state.systemHosts.offlineRecordOpen
-    );
     const setSystemHostOpen = useRuntimeStore(
         (state) => state.setSystemHostOpen
     );
 
     return (
         <>
-            <MountOnFirstOpen open={appLauncherOpen}>
-                <AppLauncherDialog
-                    open={appLauncherOpen}
-                    onOpenChange={(open: boolean) =>
-                        setSystemHostOpen('appLauncherOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
+            {import.meta.env.MODE !== 'remote-web' ? (
+                <MountOnFirstOpen open={appLauncherOpen}>
+                    <AppLauncherDialog
+                        open={appLauncherOpen}
+                        onOpenChange={(open: boolean) =>
+                            setSystemHostOpen('appLauncherOpen', open)
+                        }
+                    />
+                </MountOnFirstOpen>
+            ) : null}
             <MountOnFirstOpen open={presenceScheduleOpen}>
                 <PresenceScheduleDialog
                     open={presenceScheduleOpen}
@@ -252,14 +246,6 @@ export function ToolsDialogsHost() {
                     open={profileBackupOpen}
                     onOpenChange={(open) =>
                         setSystemHostOpen('profileBackupOpen', open)
-                    }
-                />
-            </MountOnFirstOpen>
-            <MountOnFirstOpen open={offlineRecordOpen}>
-                <OfflineRecordDialog
-                    open={offlineRecordOpen}
-                    onOpenChange={(open) =>
-                        setSystemHostOpen('offlineRecordOpen', open)
                     }
                 />
             </MountOnFirstOpen>

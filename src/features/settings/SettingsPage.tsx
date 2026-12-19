@@ -25,6 +25,8 @@ import { ToolbarSearch } from '@/components/layout/ToolbarControls';
 import { useSettingsSearch } from '@/lib/useSettingsSearch';
 import { useVisitedTabs } from '@/lib/useVisitedTabs';
 import { cn } from '@/lib/utils';
+import { isDesktopOnlySetting } from '@/platform/remote/localSettings';
+import { isRemoteBrowser } from '@/platform/remote/session';
 import type { SettingsManifestEntry } from '@/shared/constants/settingsManifest';
 import { Tabs, TabsList, TabsTrigger } from '@/ui/shadcn/tabs';
 
@@ -61,12 +63,17 @@ const SETTINGS_TAB_ICONS: Record<string, LucideIcon> = {
     feedback: MessageSquareIcon
 };
 
-const MemoSettingsSystemTab = memo(SettingsSystemTab);
+const MemoSettingsSystemTab =
+    import.meta.env.MODE === 'remote-web'
+        ? () => null
+        : memo(SettingsSystemTab);
 const MemoSettingsInterfaceTab = memo(SettingsInterfaceTab);
 const MemoSettingsSocialTab = memo(SettingsSocialTab);
 const MemoSettingsNotificationsTab = memo(SettingsNotificationsTab);
-const MemoSettingsVrTab = memo(SettingsVrTab);
-const MemoSettingsMediaTab = memo(SettingsMediaTab);
+const MemoSettingsVrTab =
+    import.meta.env.MODE === 'remote-web' ? () => null : memo(SettingsVrTab);
+const MemoSettingsMediaTab =
+    import.meta.env.MODE === 'remote-web' ? () => null : memo(SettingsMediaTab);
 const MemoSettingsAiTab = memo(SettingsAiTab);
 const MemoSettingsIntegrationsTab = memo(SettingsIntegrationsTab);
 const MemoSettingsAdvancedTab = memo(SettingsAdvancedTab);
@@ -88,7 +95,11 @@ function SettingsPageContent() {
     const [query, setQuery] = useState('');
     const searching = query.trim().length > 0;
     const results = useSettingsSearch(query);
-    const activeTab = shell.activeSettingsTab;
+    const browser = isRemoteBrowser();
+    const activeTab =
+        browser && isDesktopOnlySetting(shell.activeSettingsTab)
+            ? 'interface'
+            : shell.activeSettingsTab;
     const keptTabs = useVisitedTabs(activeTab, '');
     const visibleTab = searching ? '' : activeTab;
     const tabsVisibility = useMemo(
@@ -96,6 +107,12 @@ function SettingsPageContent() {
         [keptTabs, visibleTab]
     );
     useSettingDeepLink();
+
+    useEffect(() => {
+        if (activeTab !== shell.activeSettingsTab) {
+            shell.setActiveSettingsTab(activeTab);
+        }
+    }, [activeTab, shell]);
 
     useEffect(() => {
         if (requestedSettingId) {
@@ -140,7 +157,7 @@ function SettingsPageContent() {
             <RestartPendingNotice />
             <Tabs
                 orientation="vertical"
-                value={shell.activeSettingsTab}
+                value={activeTab}
                 onValueChange={(value) => {
                     setQuery('');
                     shell.setActiveSettingsTab(value);
@@ -148,19 +165,24 @@ function SettingsPageContent() {
                 className="flex min-h-0 flex-1 gap-4"
             >
                 <TabsList className="h-fit w-44 shrink-0 gap-0.5 self-start">
-                    {shell.settingsTabs.map(([value, labelKey]) => {
-                        const Icon = SETTINGS_TAB_ICONS[value];
-                        return (
-                            <TabsTrigger
-                                key={value}
-                                value={value}
-                                className="justify-start gap-2.5 px-3 py-1.5"
-                            >
-                                {Icon ? <Icon /> : null}
-                                {t(labelKey)}
-                            </TabsTrigger>
-                        );
-                    })}
+                    {shell.settingsTabs
+                        .filter(
+                            ([value]) =>
+                                !browser || !isDesktopOnlySetting(value)
+                        )
+                        .map(([value, labelKey]) => {
+                            const Icon = SETTINGS_TAB_ICONS[value];
+                            return (
+                                <TabsTrigger
+                                    key={value}
+                                    value={value}
+                                    className="justify-start gap-2.5 px-3 py-1.5"
+                                >
+                                    {Icon ? <Icon /> : null}
+                                    {t(labelKey)}
+                                </TabsTrigger>
+                            );
+                        })}
                 </TabsList>
                 {searching ? (
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -177,12 +199,18 @@ function SettingsPageContent() {
                     )}
                 >
                     <SettingsTabsVisibilityContext value={tabsVisibility}>
-                        <MemoSettingsSystemTab />
+                        {import.meta.env.MODE !== 'remote-web' ? (
+                            <MemoSettingsSystemTab />
+                        ) : null}
                         <MemoSettingsInterfaceTab />
                         <MemoSettingsSocialTab />
                         <MemoSettingsNotificationsTab />
-                        <MemoSettingsVrTab />
-                        <MemoSettingsMediaTab />
+                        {import.meta.env.MODE !== 'remote-web' ? (
+                            <>
+                                <MemoSettingsVrTab />
+                                <MemoSettingsMediaTab />
+                            </>
+                        ) : null}
                         <MemoSettingsAiTab active={activeTab === 'ai'} />
                         <MemoSettingsIntegrationsTab />
                         <MemoSettingsAdvancedTab />

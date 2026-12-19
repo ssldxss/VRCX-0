@@ -55,8 +55,8 @@ pub use game_log::{
     PlayerListSnapshotSource, PlayerState, RuntimeSnapshot, RuntimeSnapshotStore, ScreenshotInput,
 };
 pub use game_log_import::{
-    import_game_log_file, inspect_game_log_import_file, GameLogImportConsent, GameLogImportFile,
-    GameLogImportFileStatus,
+    import_game_log_file, inspect_game_log_import_file, write_game_log_history,
+    GameLogImportConsent, GameLogImportFile, GameLogImportFileStatus,
 };
 pub use game_log_parser::{GameLogAuthenticatedUser, GameLogEvent};
 pub use game_log_watcher::{

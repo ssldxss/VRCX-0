@@ -174,6 +174,10 @@ impl GameLogHostRuntime {
         }
     }
 
+    pub fn replay_cursor(&self) -> Option<vrcx_0_application_game::GameLogScanCursor> {
+        self.inner.replay_cursor()
+    }
+
     pub fn prime_log_watcher(&self, log_watcher: &LogWatcher) -> Result<()> {
         if vrcx_0_persistence::config::get_bool(&self.db, "gameLogDisabled", false)? {
             log_watcher.set_date_till("1970-01-01T00:00:00Z");

@@ -97,7 +97,13 @@ pub fn default_app_data_dir() -> Result<PathBuf, Error> {
 }
 
 pub fn resolve_app_data_dir() -> Result<AppDataDirResolution, Error> {
-    resolve_app_data_dir_from_args(default_app_data_dir()?, std::env::args_os().skip(1))
+    resolve_app_data_dir_with_default(default_app_data_dir()?)
+}
+
+pub fn resolve_app_data_dir_with_default(
+    default_dir: PathBuf,
+) -> Result<AppDataDirResolution, Error> {
+    resolve_app_data_dir_from_args(default_dir, std::env::args_os().skip(1))
 }
 
 fn resolve_app_data_dir_from_args(

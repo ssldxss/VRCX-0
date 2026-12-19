@@ -26,6 +26,7 @@ import { KeyboardShortcut } from '@/components/keyboard/KeyboardShortcut';
 import { useShortcutHandler } from '@/components/keyboard/shortcutDispatcher';
 import { ShortcutHintPanel } from '@/components/keyboard/ShortcutHintPanel';
 import { cn } from '@/lib/utils';
+import { isRemoteBrowser } from '@/platform/remote/session';
 import {
     isBackgroundImageCustomSourceRotating,
     refreshBackgroundImage
@@ -311,44 +312,47 @@ export function useTitleBarActions(
         });
     }, [alwaysOnTop]);
 
-    const alwaysOnTopButton = alwaysOnTopSupported ? (
-        <StatusBarHoverCard
-            icon={<PinIcon />}
-            title={t('app_menu.always_on_top')}
-            state={
-                alwaysOnTop ? t('status_bar.card.on') : t('status_bar.card.off')
-            }
-            description={t('app_menu.title_bar_card.always_on_top')}
-            actions={{
-                click: alwaysOnTop
-                    ? t('status_bar.card.turn_off')
-                    : t('status_bar.card.turn_on')
-            }}
-            suppressed={shortcutHintsVisible}
-            side="bottom"
-            trigger={
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('app_menu.always_on_top')}
-                    aria-pressed={alwaysOnTop}
-                    className={cn(
-                        TITLE_BAR_ICON_BUTTON_CLASS,
-                        alwaysOnTop && STATUS_BAR_TOGGLE_ACTIVE
-                    )}
-                    onClick={toggleAlwaysOnTop}
-                >
-                    <PinIcon data-icon="icon" />
-                </Button>
-            }
-        />
-    ) : null;
+    const alwaysOnTopButton =
+        !isRemoteBrowser() && alwaysOnTopSupported ? (
+            <StatusBarHoverCard
+                icon={<PinIcon />}
+                title={t('app_menu.always_on_top')}
+                state={
+                    alwaysOnTop
+                        ? t('status_bar.card.on')
+                        : t('status_bar.card.off')
+                }
+                description={t('app_menu.title_bar_card.always_on_top')}
+                actions={{
+                    click: alwaysOnTop
+                        ? t('status_bar.card.turn_off')
+                        : t('status_bar.card.turn_on')
+                }}
+                suppressed={shortcutHintsVisible}
+                side="bottom"
+                trigger={
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t('app_menu.always_on_top')}
+                        aria-pressed={alwaysOnTop}
+                        className={cn(
+                            TITLE_BAR_ICON_BUTTON_CLASS,
+                            alwaysOnTop && STATUS_BAR_TOGGLE_ACTIVE
+                        )}
+                        onClick={toggleAlwaysOnTop}
+                    >
+                        <PinIcon data-icon="icon" />
+                    </Button>
+                }
+            />
+        ) : null;
 
     const SidebarWindowModeIcon = sidebarWindowMode
         ? UnfoldHorizontalIcon
         : FoldHorizontalIcon;
-    const sidebarWindowModeButton = (
+    const sidebarWindowModeButton = isRemoteBrowser() ? null : (
         <StatusBarHoverCard
             icon={<SidebarWindowModeIcon />}
             title={t('app_menu.enter_sidebar_mode')}

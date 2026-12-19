@@ -22,10 +22,6 @@ const SINGLE_INSTANCE_HANDOFF_INTERVAL: Duration = Duration::from_millis(200);
 // Mirrors tauri-plugin-single-instance 2.x Windows transport so the early guard
 // can still wake the already-running app before Tauri finishes initializing.
 #[cfg(target_os = "windows")]
-const TAURI_SINGLE_INSTANCE_CLASS_NAME: &str = "com.vrcx-0.app-sic";
-#[cfg(target_os = "windows")]
-const TAURI_SINGLE_INSTANCE_WINDOW_NAME: &str = "com.vrcx-0.app-siw";
-#[cfg(target_os = "windows")]
 const WMCOPYDATA_SINGLE_INSTANCE_DATA: usize = 1542;
 
 pub(crate) struct SingleInstanceGuard {
@@ -44,12 +40,16 @@ impl Drop for SingleInstanceGuard {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn try_acquire_or_notify_existing() -> Option<SingleInstanceGuard> {
-    let mutex_name = encode_wide(SINGLE_INSTANCE_MUTEX_NAME);
+pub(crate) fn try_acquire_or_notify_existing(identifier: &str) -> Option<SingleInstanceGuard> {
+    let mutex_name = if identifier == "com.vrcx-0.app" {
+        encode_wide(SINGLE_INSTANCE_MUTEX_NAME)
+    } else {
+        encode_wide(&format!(r"Local\{identifier}.SingleInstanceGuard"))
+    };
     acquire_or_notify_with_retry(
         SINGLE_INSTANCE_HANDOFF_RETRIES,
         || try_acquire_windows_mutex(&mutex_name),
-        notify_tauri_single_instance_window,
+        || notify_tauri_single_instance_window(identifier),
         || std::thread::sleep(SINGLE_INSTANCE_HANDOFF_INTERVAL),
     )
 }
@@ -72,14 +72,14 @@ fn try_acquire_windows_mutex(mutex_name: &[u16]) -> AcquireAttempt<SingleInstanc
 }
 
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn try_acquire_or_notify_existing() -> Option<SingleInstanceGuard> {
+pub(crate) fn try_acquire_or_notify_existing(_: &str) -> Option<SingleInstanceGuard> {
     Some(SingleInstanceGuard {})
 }
 
 #[cfg(target_os = "windows")]
-fn notify_tauri_single_instance_window() -> bool {
-    let class_name = encode_wide(TAURI_SINGLE_INSTANCE_CLASS_NAME);
-    let window_name = encode_wide(TAURI_SINGLE_INSTANCE_WINDOW_NAME);
+fn notify_tauri_single_instance_window(identifier: &str) -> bool {
+    let class_name = encode_wide(&format!("{identifier}-sic"));
+    let window_name = encode_wide(&format!("{identifier}-siw"));
     let hwnd = unsafe { FindWindowW(class_name.as_ptr(), window_name.as_ptr()) };
     if hwnd.is_null() {
         return false;

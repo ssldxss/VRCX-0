@@ -1,3 +1,11 @@
+import { userFacingErrorMessage } from '@/lib/errorDisplay';
+import { pickBrowserImportFiles } from '@/platform/remote/importFiles';
+import {
+    isRemoteBrowser,
+    isRemoteFrontend,
+    uploadRemoteImport
+} from '@/platform/remote/session';
+import type { ProfileRestoreValidationOutcome } from '@/platform/tauri/bindings';
 import { profileRestoreFailureKey } from '@/services/profileBackupI18n';
 import { validateProfileRestore } from '@/services/profileBackupService';
 import { openFileSelectorDialog } from '@/services/shellIntegrationService';
@@ -17,13 +25,22 @@ export async function selectProfileBackupToRestore(
 
     selectionPending = true;
     try {
-        let path = '';
+        let selected: File | string | undefined;
         try {
-            path = await openFileSelectorDialog(
-                defaultPath,
-                '.vrcx0backup',
-                `${i18n.t('profile_backup.file_filter')} (*.vrcx0backup)|*.vrcx0backup`
-            );
+            if (isRemoteBrowser()) {
+                [selected] = await pickBrowserImportFiles(
+                    '.vrcx0backup,.sqlite3'
+                );
+            } else {
+                const filter = isRemoteFrontend()
+                    ? 'VRCX-0 (*.vrcx0backup;*.sqlite3)|*.vrcx0backup;*.sqlite3'
+                    : `${i18n.t('profile_backup.file_filter')} (*.vrcx0backup)|*.vrcx0backup`;
+                selected = await openFileSelectorDialog(
+                    defaultPath,
+                    '.vrcx0backup',
+                    filter
+                );
+            }
         } catch {
             toast.add({
                 type: 'error',
@@ -32,13 +49,20 @@ export async function selectProfileBackupToRestore(
             return false;
         }
 
-        if (!path) {
+        if (!selected) {
             return false;
         }
 
-        useProfileBackupStore.getState().beginRestoreValidation();
+        const store = useProfileBackupStore.getState();
+        store.beginRestoreValidation();
         try {
-            const outcome = await validateProfileRestore(path);
+            const outcome = isRemoteFrontend()
+                ? await uploadRemoteImport<ProfileRestoreValidationOutcome>(
+                      'profile',
+                      selected,
+                      store.setRestoreUploadPercent
+                  )
+                : await validateProfileRestore(selected as string);
             if (!outcome.validation) {
                 toast.add({
                     type: 'error',
@@ -55,11 +79,12 @@ export async function selectProfileBackupToRestore(
                 .getState()
                 .showRestoreConfirmation(outcome.validation);
             return true;
-        } catch {
+        } catch (error) {
             useProfileBackupStore.getState().closeRestoreFlow();
             toast.add({
                 type: 'error',
-                title: i18n.t('profile_backup.restore_validation_failed')
+                title: i18n.t('profile_backup.restore_validation_failed'),
+                description: userFacingErrorMessage(error)
             });
             return false;
         }

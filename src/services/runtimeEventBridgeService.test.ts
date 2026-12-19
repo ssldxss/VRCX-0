@@ -138,7 +138,6 @@ import { useChatboxStore } from '@/state/chatboxStore';
 import { useDataDirMigrationStore } from '@/state/dataDirMigrationStore';
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
-import { useOfflineRecordStore } from '@/state/offlineRecordStore';
 import { useProfileBackupStore } from '@/state/profileBackupStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -494,17 +493,10 @@ describe('runtimeEventBridgeService', () => {
         mocks.feedLoggerStatus.mockResolvedValue({ state: 'notConfigured' });
     });
 
-    it('shows the recorder status as soon as the window opens, for example after background mode', async () => {
-        useOfflineRecordStore.setState({ health: null });
-        mocks.feedLoggerStatus.mockResolvedValue({ state: 'unauthorized' });
-
+    it('starts runtime subscriptions without probing the retired recorder', async () => {
         await bindRuntimeEvents();
 
-        await vi.waitFor(() =>
-            expect(useOfflineRecordStore.getState().health).toEqual({
-                state: 'unauthorized'
-            })
-        );
+        expect(mocks.feedLoggerStatus).not.toHaveBeenCalled();
     });
 
     it('shows how long friends have been in their instance as soon as the window opens, for example after background mode', async () => {

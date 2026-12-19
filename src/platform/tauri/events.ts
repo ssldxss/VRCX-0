@@ -1,5 +1,6 @@
 import type { Event, UnlistenFn } from '@tauri-apps/api/event';
 
+import { isRemoteBrowser, startRemoteEvents } from '../remote/session';
 import { normalizePlatformError } from './errors';
 
 export type TauriEventHandler<TPayload = unknown> = (payload: TPayload) => void;
@@ -42,6 +43,10 @@ function dispatch(name: string, payload: unknown): void {
 }
 
 async function ensureTauriSubscription(name: string): Promise<UnlistenFn> {
+    startRemoteEvents((event) => dispatch(event.name, event.payload));
+    if (isRemoteBrowser()) {
+        return () => undefined;
+    }
     const existing = tauriRegistrations.get(name);
     if (existing) {
         return existing.promise;
